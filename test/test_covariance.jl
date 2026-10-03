@@ -1,6 +1,7 @@
 using SigmaRidgeRegression
 using LinearAlgebra
 using Test
+using Distributions
 
 
 
@@ -21,3 +22,17 @@ instantiated_block.blocks[1]
 
 spectrum(instantiated_block)
 cov1 = SigmaRidgeRegression.UniformScalingCovarianceDesign(p=100, scaling=2.5)
+
+@testset "Requested design distribution" begin
+    # Undo the covariance transform: the innovations must retain the requested
+    # two-point support, including when the design is generated block by block.
+    innovations = DiscreteNonParametric([-1.0, 1.0], [0.5, 0.5])
+    block = set_groups(BlockCovarianceDesign([AR1Design(), AR1Design()]),
+                       GroupedFeatures([3, 5]))
+    for design in (IdentityCovarianceDesign(p=8), AR1Design(p=8), block)
+        X = simulate_rotated_design(design, 20; rotated_measure=innovations)
+        Z = X / cholesky(Matrix(get_Σ(design))).U
+        @test size(X) == (20, 8)
+        @test all(z -> isapprox(abs(z), 1.0), Z)
+    end
+end
