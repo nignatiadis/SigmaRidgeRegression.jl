@@ -20,7 +20,10 @@ const MMI = MLJModelInterface
 
 single_group_ridge_reg = SingleGroupRidgeRegressor(decomposition=:cholesky, λ=0.0, center=false, scale=false)
 single_group_ridge_reg_woodbury = SingleGroupRidgeRegressor(decomposition=:woodbury, λ=0.0, center=false, scale=false)
-mljlm_ridge = RidgeRegressor(lambda=0.0, fit_intercept=false)
+# MLJLinearModels >= 0.6 scales the penalty by n with this option, matching
+# our objective ||Y - Xβ||²/(2n) + λ||β||²/2. Earlier versions required n * λ.
+mljlm_ridge = RidgeRegressor(lambda=0.0, fit_intercept=false,
+                           scale_penalty_with_samples=true)
 
 Random.seed!(1)
 n = 100
