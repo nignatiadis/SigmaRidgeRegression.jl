@@ -14,7 +14,7 @@ import Tables
         groups = GroupedFeatures(ps)
         λs = [0.3, 1.2]
         β = (X'X / n + Diagonal(group_expand(groups, λs))) \ (X'y / n)
-        # Exercise Tables.MatrixTable without extending methods owned by MLJ.
+        # Exercise the matrix-backed table path used by the reproduction scripts.
         table = Tables.table(X)
         for decomposition in (:cholesky, :woodbury)
             model = MultiGroupRidgeRegressor(;
@@ -52,5 +52,19 @@ import Tables
         fit!(tuned_mach; verbosity = 0)
         @test report(tuned_mach).best_param > 0
         @test all(isfinite, predict(tuned_mach, Tables.table(Xnew)))
+    end
+end
+
+@testset "Wide matrix table row selection" begin
+    X = reshape(collect(1.0:7200.0), 12, 600)
+    names = [Symbol("feature_", j) for j in axes(X, 2)]
+    table = MLJ.table(X; names)
+    @test MLJ.selectrows(table, :) === table
+    @test MLJ.matrix(MLJ.selectrows(table, 3)) == X[3:3, :]
+    for rows in (2:5, [7, 1, 7], Int[], iseven.(1:12))
+        selected = MLJ.selectrows(table, rows)
+        @test selected isa Tables.MatrixTable
+        @test MLJ.matrix(selected) == X[rows, :]
+        @test collect(Tables.columnnames(selected)) == names
     end
 end

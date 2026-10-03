@@ -28,6 +28,15 @@ import Base: reduce, rand
 import LinearAlgebra: ldiv!
 import StatsBase: fit!, fit, coef, islinear, leverage, modelmatrix, response, predict
 
+# Keep row selection matrix-backed. MLJBase 1.14's generic table path builds a
+# NamedTuple with one field per feature, causing substantial compilation latency
+# even at 600 columns. This workaround is still needed for wide genomic data.
+MMI.selectrows(X::Tables.MatrixTable, ::Colon) = X
+MMI.selectrows(X::Tables.MatrixTable, r::Integer) = MMI.selectrows(X, r:r)
+function MMI.selectrows(X::Tables.MatrixTable, r)
+    MMI.table(MMI.matrix(X)[r, :]; names=Tables.columnnames(X))
+end
+
 
 include("nnls.jl")
 include("utils.jl")
