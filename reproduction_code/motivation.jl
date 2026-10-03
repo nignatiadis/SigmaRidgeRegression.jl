@@ -41,11 +41,12 @@ loo_sigmaridge_machine = machine(loo_sigma_ridge, MLJ.table(X), Y)
 
 fit!(loo_sigmaridge_machine)
 
-σs = loo_sigmaridge_machine.report.params
+loo_sigmaridge_report = report(loo_sigmaridge_machine)
+σs = loo_sigmaridge_report.params
 
 #  \sigmacv <= 6.2
-param_subset = loo_sigmaridge_machine.report.params .<= 6.2
-λs = Matrix(hcat(loo_sigmaridge_machine.report.λs...)')
+param_subset = loo_sigmaridge_report.params .<= 6.2
+λs = Matrix(hcat(loo_sigmaridge_report.λs...)')
 λs_subset = λs[param_subset, :]
 
 βs_list = [
@@ -60,7 +61,7 @@ param_subset = loo_sigmaridge_machine.report.params .<= 6.2
 βs = Matrix(hcat(βs_list...)')
 
 pl_left = plot(
-    loo_sigmaridge_machine.report.params[param_subset],
+    loo_sigmaridge_report.params[param_subset],
     λs_subset;
     legend=:topleft,
     linecolor=main_cols,
@@ -78,8 +79,8 @@ pl_left = plot(
 savefig(pl_left, "intro_figure_left.tikz")
 
 pl_right = plot(
-    loo_sigmaridge_machine.report.params[param_subset],
-    loo_sigmaridge_machine.report.loos[param_subset];
+    loo_sigmaridge_report.params[param_subset],
+    loo_sigmaridge_report.loos[param_subset];
     color=:darkblue,
     grid=nothing,
     frame=:box,
@@ -97,7 +98,7 @@ pl_right = plot(
 savefig(pl_right, "intro_figure_right.tikz")
 
 pl_left_tree = plot(
-    loo_sigmaridge_machine.report.params,
+    loo_sigmaridge_report.params,
     λs;
     ylim=(0, 15),
     legend=:topleft,

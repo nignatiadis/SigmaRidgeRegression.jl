@@ -75,7 +75,7 @@ for (k, n_subsample) in enumerate(ns_subsample)
                 _eval = evaluate!(_mach; resampling=resampling_idx, measure=l2)
             end
             mse_array[k, j, i] = _eval.measurement[1]
-            λs_array[k, j, i] = deepcopy(_mach.report.best_λs)
+            λs_array[k, j, i] = deepcopy(report(_mach).best_λs)
         end
     end
 end

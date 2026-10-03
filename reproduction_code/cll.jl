@@ -45,7 +45,8 @@ function single_table_line(
 )
     ridge_machine = machine(_model, X, y)
     fit!(ridge_machine)
-    best_param = ridge_machine.report.best_param
+    ridge_report = report(ridge_machine)
+    best_param = ridge_report.best_param
     if isnothing(tuning_name)
         tuning_string = ""
     else
@@ -53,7 +54,7 @@ function single_table_line(
         tuning_string = L"%$(tuning_name) = %$(best_param)"
     end
 
-    λs = round.(deepcopy(ridge_machine.report.best_λs), sigdigits=sigdigits)
+    λs = round.(deepcopy(ridge_report.best_λs), sigdigits=sigdigits)
 
     ridge_benchmark = @benchmark fit!(machine($(_model), $(X), $(y)))
 
