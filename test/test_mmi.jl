@@ -45,7 +45,7 @@ fit!(mljlm_ridge_machine)
 
 single_group_ridge_machine.model.λ = 1.0
 single_group_ridge_woodbury_machine.model.λ = 1.0
-mljlm_ridge_machine.model.lambda = 1.0 * n
+mljlm_ridge_machine.model.lambda = 1.0
 
 fit!(single_group_ridge_machine)
 fit!(single_group_ridge_woodbury_machine)
@@ -85,8 +85,8 @@ loocv_ridge = LooRidgeRegressor(; ridge=SingleGroupRidgeRegressor(;scale=false, 
 loocv_ridge_machine = machine(loocv_ridge, Xtable, Y)
 @time fit!(loocv_ridge_machine)
 
-λ_max = loocv_ridge_machine.report.param_max
-λ_range = loocv_ridge_machine.report.param_range
+λ_max = report(loocv_ridge_machine).param_max
+λ_range = report(loocv_ridge_machine).param_range
 
 ## Compare against brute froce predictions
 loocv_ridge_bruteforce = TunedModel(model = single_group_ridge_reg,
@@ -97,13 +97,13 @@ loocv_ridge_bruteforce = TunedModel(model = single_group_ridge_reg,
 
 loocv_ridge_bruteforce_machine = machine(loocv_ridge_bruteforce, Xtable,Y)
 @time fit!(loocv_ridge_bruteforce_machine)
-loos_brute = [h.measurement[1] for h in loocv_ridge_bruteforce_machine.report.history]
-λs_brute = [h.model.λ for h in loocv_ridge_bruteforce_machine.report.history]
+loos_brute = [h.measurement[1] for h in report(loocv_ridge_bruteforce_machine).history]
+λs_brute = [h.model.λ for h in report(loocv_ridge_bruteforce_machine).history]
 
 plot(λs_brute, loos_brute; seriestype=:scatter, xscale=:log10)
-plot!(loocv_ridge_machine.report.params, loocv_ridge_machine.report.loos)
+plot!(report(loocv_ridge_machine).params, report(loocv_ridge_machine).loos)
 
-@test loocv_ridge_machine.report.best_param ≈ loocv_ridge_bruteforce_machine.report.best_model.λ
+@test report(loocv_ridge_machine).best_param ≈ report(loocv_ridge_bruteforce_machine).best_model.λ
 @test loocv_ridge_machine.fitresult.coef == loocv_ridge_bruteforce_machine.fitresult.fitresult.coef
 
 @test predict(loocv_ridge_machine) == predict(loocv_ridge_bruteforce_machine)
@@ -112,8 +112,8 @@ Xnew = MLJ.table(randn(10, p));
 @test predict(loocv_ridge_machine, Xnew) == predict(loocv_ridge_bruteforce_machine, Xnew)
 
 ## visualize
-plot(loocv_ridge_machine.report.params, loocv_ridge_machine.report.loos, xscale=:log10, label="loo shortcut")
-vline!([loocv_ridge_machine.report.best_param])
+plot(report(loocv_ridge_machine).params, report(loocv_ridge_machine).loos, xscale=:log10, label="loo shortcut")
+vline!([report(loocv_ridge_machine).best_param])
 single_ridge_cv_curve_loo = learning_curve(single_group_ridge_machine, range=λ_range, resampling=CV(nfolds=n), measure=l2)
 plot!(single_ridge_cv_curve_loo.parameter_values,
      single_ridge_cv_curve_loo.measurements,
@@ -142,7 +142,13 @@ plot!(single_ridge_cv_curve_5fold.parameter_values,
      ylab = "CV estimate of RMS error")
 
 tmp_eval = evaluate!(single_group_ridge_machine, resampling=CV(nfolds=n), measure=l2)
-@test tmp_eval.measurement[1] ≈ loo_error(single_group_ridge_machine.cache) atol=0.02
+# Each CV fit normalizes the loss by n-1. The shortcut uses the full design,
+# so match the unnormalized penalty and avoid reading the last fold's cache.
+shortcut_model = deepcopy(single_group_ridge_machine.model)
+shortcut_model.λ *= (n - 1) / n
+shortcut_machine = machine(shortcut_model, Xtable, Y)
+fit!(shortcut_machine; verbosity=0)
+@test tmp_eval.measurement[1] ≈ loo_error(shortcut_machine.cache)
 
 
 
@@ -154,7 +160,7 @@ loocv_multiridge = LooRidgeRegressor(ridge=multiridge, tuning=SigmaRidgeRegressi
 loocv_multiridge_mach = machine(loocv_multiridge, Xtable, Y)
 fit!(loocv_multiridge_mach)
 
-multiridge_ranges = loocv_multiridge_mach.report.param_range
+multiridge_ranges = report(loocv_multiridge_mach).param_range
 multiridge_loo_bruteforce = TunedModel(model=multiridge,
                                        resampling=CV(nfolds=n),
                                        tuning=Grid(resolution=loocv_multiridge.tuning.resolution),
@@ -163,7 +169,7 @@ multiridge_loo_bruteforce = TunedModel(model=multiridge,
 
 multiridge_loo_bruteforce_machine = machine(multiridge_loo_bruteforce, Xtable, Y)
 fit!(multiridge_loo_bruteforce_machine)
-@test values(multiridge_loo_bruteforce_machine.report.best_model.λs) == values(loocv_multiridge_mach.report.best_param)
+@test values(report(multiridge_loo_bruteforce_machine).best_model.λs) == values(report(loocv_multiridge_mach).best_param)
 @test predict(multiridge_loo_bruteforce_machine) == predict(loocv_multiridge_mach)
 
 
@@ -181,11 +187,11 @@ predict(sigmaridge_machine)
 loo_sigmaridge = LooRidgeRegressor(;ridge=sigmaridge, tuning=DefaultTuning(scale=:linear))
 loo_sigmaridge_machine = machine(loo_sigmaridge, Xtable, Y)
 fit!(loo_sigmaridge_machine)
-σs = loo_sigmaridge_machine.report.params
-loo_σs = loo_sigmaridge_machine.report.loos
+σs = report(loo_sigmaridge_machine).params
+loo_σs = report(loo_sigmaridge_machine).loos
 
 plot(σs, loo_σs)
-loo_sigmaridge_machine.report.best_param
-loo_sigmaridge_machine.report.best_λs
-λ_path  =  vcat(loo_sigmaridge_machine.report.λs'...)
+report(loo_sigmaridge_machine).best_param
+report(loo_sigmaridge_machine).best_λs
+λ_path  =  vcat(report(loo_sigmaridge_machine).λs'...)
 plot(σs, λ_path,xlim=(0,1.5), ylim=(0,20))

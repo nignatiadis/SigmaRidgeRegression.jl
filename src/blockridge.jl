@@ -63,48 +63,11 @@ end
 
 function WoodburyRidgePredictor(X)
     (n, p) = size(X)
-    wdb = SymWoodbury(1.0 * I(p), X', I(n) / n)
+    wdb = SymWoodbury(1.0 * I(p), X', I(n) / n; allocatetmp = true)
     WoodburyRidgePredictor(X, wdb)
 end
 
 
-
-#It would be very useful if there could be an implementation of
-#```julia
-#ldiv!(dest::AbstracMatrix, W::AbstractWoodbury, B::AbstractMatrix)
-#```
-#Right now I think this only works with `AbstractVector`. Before implementing and filing a pull request, I was wondering whether you think it is an OK approach to
-
-#```julia
-# for i=1:ncols
-#      ldiv!(view(dest, :, i), A, view(B,:,i))
-#end
-#```
-#------------------------------------------------------------------------
-# TODO: Fix the following two things upstream on WoodburyMatrices.jl
-#------------------------------------------------------------------------
-function _ldiv!(dest, W::SymWoodbury, A::Diagonal, B)
-    WoodburyMatrices.myldiv!(W.tmpN1, A, B)
-    mul!(W.tmpk1, W.V, W.tmpN1)
-    mul!(W.tmpk2, W.Cp, W.tmpk1)
-    mul!(W.tmpN2, W.U, W.tmpk2)
-    WoodburyMatrices.myldiv!(A, W.tmpN2)
-    for i = 1:length(W.tmpN2)
-        @inbounds dest[i] = W.tmpN1[i] - W.tmpN2[i]
-    end
-    return dest
-end
-
-
-#-----------------------------------------------------------------------
-function LinearAlgebra.ldiv!(Y::AbstractMatrix, A::SymWoodbury, B::AbstractMatrix)
-    ncols = size(B, 2)
-    for i = 1:ncols
-        ldiv!(view(Y, :, i), A, view(B, :, i))
-    end
-    Y
-end
-#-----------------------------------------------------------------------
 
 function update_λs!(wbpred::WoodburyRidgePredictor, groups, λs)
     wdb = wbpred.wdb
@@ -115,8 +78,15 @@ function update_λs!(wbpred::WoodburyRidgePredictor, groups, λs)
 end
 
 
-function ldiv!(A, wbpred::WoodburyRidgePredictor, B)
+function ldiv!(A::AbstractVector, wbpred::WoodburyRidgePredictor, B::AbstractVector)
     ldiv!(A, wbpred.wdb, B)
+end
+
+function ldiv!(A::AbstractMatrix, wbpred::WoodburyRidgePredictor, B::AbstractMatrix)
+    for j in axes(B, 2)
+        ldiv!(view(A, :, j), wbpred.wdb, view(B, :, j))
+    end
+    A
 end
 
 function \(wbpred::WoodburyRidgePredictor, B)

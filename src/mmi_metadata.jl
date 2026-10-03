@@ -6,10 +6,10 @@ const REG_MODELS =  (
 )
 
 _path(M) =  "SigmaRidgeRegression.$(MMI.name(M))"
-_descr(::Type{<:SigmaRidgeRegressor}) = "σ-Ridge regression"
-_descr(::Type{<:SingleGroupRidgeRegressor}) = "Vanilla ridge regression"
-_descr(::Type{<:MultiGroupRidgeRegressor}) = "Group-regularized ridge regression"
-_descr(::Type{<:LooRidgeRegressor}) = "Ridge regressor tuned by leave-one-out cross-validation"
+_human_name(::Type{<:SigmaRidgeRegressor}) = "σ-Ridge regression"
+_human_name(::Type{<:SingleGroupRidgeRegressor}) = "Vanilla ridge regression"
+_human_name(::Type{<:MultiGroupRidgeRegressor}) = "Group-regularized ridge regression"
+_human_name(::Type{<:LooRidgeRegressor}) = "Ridge regressor tuned by leave-one-out cross-validation"
 
 MMI.metadata_pkg.(
     REG_MODELS,
@@ -26,6 +26,6 @@ for M in REG_MODELS
         input_scitype=MMI.Table(MMI.Continuous),
         target_scitype=AbstractVector{MMI.Continuous},
         supports_weights=false,
-        docstring=_descr(M),
+        human_name=_human_name(M),
         load_path=_path(M))
 end

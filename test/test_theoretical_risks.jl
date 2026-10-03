@@ -43,16 +43,22 @@ for grp in [grp1; grp2]
         _X_test = _sim_res.X[_sim_res.resampling_idx[1][2],:]
         _Y_test = _sim_res.Y[_sim_res.resampling_idx[1][2]]
 
-        ridge_risk = mse_ridge(
-                StatsBase.fit(
-                    MultiGroupRidgeRegressor(; groups=grp, λs=_λs, center=false, scale=false),
-                    _X_train,
-                    _Y_train,
-                    grp,
-                ),
-                _X_test,
-                _Y_test,
-            )
-        @test ridge_risk ≈ theory_risk atol =1.0
+        workspace = StatsBase.fit(
+            MultiGroupRidgeRegressor(; groups=grp, λs=_λs, center=false, scale=false),
+            _X_train,
+            _Y_train,
+            grp,
+        )
+        # Average over effects/noise instead of relying on one RNG-dependent
+        # realization. Reuse the factorization: the design and penalties are fixed.
+        risks = [mse_ridge(workspace, _X_test, _Y_test)]
+        for _ in 1:15
+            β = random_betas(grp, _αs)
+            ytrain = _X_train * β + randn(_n)
+            βhat = workspace.XtXpΛ_chol \ (_X_train' * ytrain / _n)
+            # Integrate out independent unit-variance test noise exactly.
+            push!(risks, 1 + sum(abs2, _X_test * (βhat - β)) / size(_X_test, 1))
+        end
+        @test sum(risks) / length(risks) ≈ theory_risk atol = 1.0
     end
 end

@@ -27,21 +27,7 @@ import Base.\
 import Base: reduce, rand
 import LinearAlgebra: ldiv!
 import StatsBase: fit!, fit, coef, islinear, leverage, modelmatrix, response, predict
-import WoodburyMatrices: _ldiv!
 
-
-#---------- piracy ---------------------------------------------------------
-MMI.nrows(X::Tables.MatrixTable) = size(MMI.matrix(X), 1)
-MMI.selectrows(X::Tables.MatrixTable, ::Colon) = X
-MMI.selectrows(X::Tables.MatrixTable, r::Integer) =
-    MMI.selectrows(X::Tables.MatrixTable, r:r)
-function MMI.selectrows(X::Tables.MatrixTable, r)
-    new_matrix = MMI.matrix(X)[r, :]
-    _names = getfield(X, :names)
-    MMI.table(new_matrix; names = _names)
-end
-
-#----------------------------------------------------------------------------
 
 include("nnls.jl")
 include("utils.jl")

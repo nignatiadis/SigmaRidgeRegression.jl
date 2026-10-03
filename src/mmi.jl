@@ -256,7 +256,7 @@ _workspace(wk) = wk.workspace
 function MMI.fit(m::LooRidgeRegressor, verb::Int, X, y)
     ridge = m.ridge
     mach = MLJ.machine(ridge, X, y)
-    fit!(mach)
+    fit!(mach; verbosity = verb)
     x_transform = mach.fitresult.x_transform
     y_transform = mach.fitresult.y_transform
 
@@ -291,7 +291,7 @@ function MMI.fit(m::LooRidgeRegressor, verb::Int, X, y)
         param_range = param_range,
     )
     mach.model = best_model
-    fit!(mach)
+    fit!(mach; verbosity = verb)
     βs = StatsBase.coef(ridge_workspace)
     fitresult = (coef = βs, x_transform = x_transform, y_transform = y_transform)
     # return
@@ -310,7 +310,7 @@ end
 function MMI.fit(m::TunedRidgeRegressor, verb::Int, X, y)
     ridge = m.ridge
     mach = MLJ.machine(ridge, X, y)
-    fit!(mach)
+    fit!(mach; verbosity = verb)
     #x_transform = mach.fitresult.x_transform
     #y_transform = mach.fitresult.y_transform
 
@@ -326,13 +326,13 @@ function MMI.fit(m::TunedRidgeRegressor, verb::Int, X, y)
     )
 
     tuned_mach = MLJ.machine(tuned_model, X, y)
-    fit!(tuned_mach)
+    fit!(tuned_mach; verbosity = verb)
 
     _fitresult = tuned_mach.fitresult.fitresult
     _cache = tuned_mach.fitresult.cache
     best_λs = deepcopy(_workspace(_cache).λs)
 
-    tunedreport = tuned_mach.report
+    tunedreport = MLJ.report(tuned_mach)
     best_param = _main_hyperparameter_value(tunedreport.best_model)
 
     tunedreport = (tunedreport..., best_param=best_param, best_λs = best_λs)
