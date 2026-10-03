@@ -7,7 +7,8 @@ features should be centered and scaled first (make sure that `center=true` if th
 model is supposed to have an intercept!). `decomposition` can be one of `:default`,
 `:cholesky` or `:woodbury` and determines how the linear system is solved. `init_model`
 is the initial model used to define the Method of Moments map from `σ` to `λ`; it defaults
-to leave-one-out ridge without groups.
+to leave-one-out ridge with a shared penalty across groups. The initial model
+must use the same feature groups as `groups`.
 """
 Base.@kwdef mutable struct SigmaRidgeRegressor{G,T,M} <:
                            SigmaRidgeRegression.AbstractGroupRidgeRegressor
@@ -38,7 +39,11 @@ function MMI.fit(m::SigmaRidgeRegressor, verb::Int, X, y)
     @unpack init_model, decomposition, center, scale, groups = m
     init_machine = MLJ.machine(init_model, X, y)
     fit!(init_machine; verbosity = verb)
-    mom = MomentTunerSetup(init_machine.cache)
+    init_workspace = _workspace(init_machine.cache)
+    init_workspace.groups.ps == groups.ps || throw(ArgumentError(
+        "init_model must use the same feature groups as SigmaRidgeRegressor.groups",
+    ))
+    mom = MomentTunerSetup(init_workspace)
 
     σ = m.σ
     λs = SigmaRidgeRegression.get_λs(mom, abs2(σ))

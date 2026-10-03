@@ -201,7 +201,7 @@ function MomentTunerSetup(rdg::BasicGroupRidgeWorkspace)
     ps = grps.ps
     ngroups = grps.num_groups
     beta_norms_squared = group_summary(grps, rdg.β_curr, x -> sum(abs2, x))
-    N_matrix = rdg.XtXpΛ_div_Xt #sqrt(n)*N from paper
+    N_matrix = rdg.XtXpΛ_div_Xt # N from the paper divided by sqrt(n)
     M_matrix = XtXpΛ_ldiv_XtX(rdg.XtXpΛ_chol) #TODO 1
     N_norms_squared = Vector{eltype(beta_norms_squared)}(undef, ngroups)
     M_squared = Matrix{eltype(beta_norms_squared)}(undef, ngroups, ngroups)
