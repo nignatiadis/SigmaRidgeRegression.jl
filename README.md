@@ -14,11 +14,20 @@ See the manuscript below for a theoretical description of the method.
 The folder `reproduction_code` in this repository contains code to reproduce the results of the paper.
 
 ## Installation
-The package is available on the Julia registry (for Julia version 1.5) and may be installed as follows:
+To install the registered version, run
 
 ```julia
 using Pkg
 Pkg.add("SigmaRidgeRegression")
+```
+
+The development version supports Julia 1.10 and later 1.x releases.
+To test this checkout with the latest stable Julia, run the following
+from the package directory if you use [Juliaup](https://github.com/JuliaLang/juliaup).
+
+```sh
+juliaup update release
+julia +release --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
 ```
 
 ## Example usage
@@ -60,7 +69,7 @@ mach_sigma_model = machine(sigma_model,  MLJ.table(X), Y)
 fit!(mach_sigma_model)
 
 # How well are we estimating the true X*βs in mean squared error?
-mean(abs2, X*βs .- predict(mach_sigma_model))  # 4.612726430034071
+mean(abs2, X*βs .- predict(mach_sigma_model))
 
 # In this case we may compare also to the Bayes risk
 λs_opt = σ^2 ./ [α1_sq; α2_sq; α3_sq] .* groups.ps ./n
@@ -69,7 +78,7 @@ bayes = MultiGroupRidgeRegressor(;groups=groups, λs=λs_opt, center=false, scal
 
 mach_bayes = machine(bayes, MLJ.table(X), Y)
 fit!(mach_bayes)
-mean(abs2, X*βs .- predict(mach_bayes)) #4.356913540118585
+mean(abs2, X*βs .- predict(mach_bayes))
 ```
 
 ### TODOs
