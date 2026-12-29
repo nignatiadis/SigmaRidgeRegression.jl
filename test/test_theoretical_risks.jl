@@ -3,6 +3,22 @@ using Test
 using Random
 import StatsBase
 
+@testset "Common penalties and omitted groups" begin
+    γs = [0.3, 0.4, 0.5]
+    αs = [1.0, 2.0, 3.0]
+    @test optimal_single_λ_risk(ones(3), γs, αs) ≈
+          optimal_risk([1.0], [sum(γs)], [sqrt(sum(abs2, αs))])
+
+    γs = [0.5, 0.5]
+    αs = [2.0, 1.0]
+    hs = spectrum.([IdentityCovarianceDesign(p=5), UniformScalingCovarianceDesign(p=5, scaling=2.0)])
+    # Omitting group 2 increases noise variance from one to three.
+    @test SigmaRidgeRegression.optimal_ignore_second_group_λs(γs, αs, hs[2]) == [3/8, Inf]
+    @test optimal_ignore_second_group_risk(hs, γs, αs) ≈ 3 * optimal_risk([1.0], [0.5], [2/sqrt(3)])
+    @test SigmaRidgeRegression.risk_formula(hs, γs, αs, [Inf, Inf]) == 7
+    @test SigmaRidgeRegression.r_squared(hs, γs, αs, [Inf, Inf]) == 0
+end
+
 ar1_design = BlockCovarianceDesign([
     AR1Design(;ρ=0.8),
     AR1Design(;ρ=0.5)])

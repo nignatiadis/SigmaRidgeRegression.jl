@@ -22,7 +22,7 @@ function theoretical_and_realized_mse(
     design = set_groups(design, grp)
     hs = spectrum.(design.blocks)
 
-    λs1 = SigmaRidgeRegression.optimal_ignore_second_group_λs(γs, αs)
+    λs1 = SigmaRidgeRegression.optimal_ignore_second_group_λs(γs, αs, hs[2])
     λs2 = SigmaRidgeRegression.optimal_single_λ(γs, αs)
     λs3 = SigmaRidgeRegression.optimal_λs(γs, αs)
 
