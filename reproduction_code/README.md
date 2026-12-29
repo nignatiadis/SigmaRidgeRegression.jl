@@ -1,6 +1,26 @@
 # Reproduction code
 
-## Setup
+## Using the current checkout
+
+The manifest in this directory pins an older revision of SigmaRidgeRegression.
+To use the current code for the oracle plots, run the following from the
+package root. Each script activates its own directory, so we copy the script
+and project to a temporary directory and leave the archived manifest in place.
+
+```sh
+work=$(mktemp -d)
+cp reproduction_code/Project.toml reproduction_code/oracle_risks.jl "$work/"
+julia +release --project="$work" -e 'using Pkg; Pkg.develop(path=pwd()); Pkg.instantiate()'
+```
+
+To regenerate the plots, run the following after setting up R as described
+below. This runs all the simulations and writes the output under `$work`.
+
+```sh
+(cd "$work" && mkdir -p identity_covariance exponential_covariance && julia +release oracle_risks.jl)
+```
+
+## Archived environment
 
 Requirements:
 * `Julia` language  (code has been tested on Julia version 1.6-rc1, but Julia 1.5 should also work) 
