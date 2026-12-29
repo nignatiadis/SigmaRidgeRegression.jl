@@ -74,7 +74,7 @@ function update_λs!(wbpred::WoodburyRidgePredictor, groups, λs)
     n = size(wdb.D, 1)
     A = Diagonal(group_expand(groups, λs))
     wdb.A .= A
-    wdb.Dp .= inv(n * I + wdb.B' * (A \ wdb.B))
+    wdb.Dp .= inv(cholesky(Symmetric(n * I + wdb.B' * (A \ wdb.B))))
 end
 
 
@@ -143,21 +143,42 @@ function loo_error(rdg::BasicGroupRidgeWorkspace)
     mean(abs2.((rdg.Y .- rdg.Y_hat) ./ (1.0 .- rdg.leverage_store)))
 end
 
+function loo_error(rdg::BasicGroupRidgeWorkspace{<:WoodburyRidgePredictor})
+    # I - H = nP. The factor n cancels, and neither residuals nor diagonal
+    # entries need to be obtained by subtracting nearly equal numbers.
+    P = rdg.XtXpΛ_chol.wdb.Dp
+    if rdg.intercept
+        u = vec(sum(P; dims=2))
+        P = P - u * u' / sum(u)
+    end
+    sum(abs2, (P * rdg.Y) ./ diag(P)) / rdg.n
+end
+
 function mse_ridge(rdg::BasicGroupRidgeWorkspace, X_test, Y_test)
     mean(abs2.(Y_test - X_test * rdg.β_curr))
 end
 
 
+function _ridge_fit!(rdg, pred::CholeskyRidgePredictor)
+    ldiv!(rdg.β_curr, pred, rdg.XtY)
+    ldiv!(rdg.XtXpΛ_div_Xt, pred, rdg.X')
+    rdg.XtXpΛ_div_Xt ./= rdg.n
+end
+
+function _ridge_fit!(rdg, pred::WoodburyRidgePredictor)
+    # (X'X + nΛ)⁻¹X' = Λ⁻¹X'(nI + XΛ⁻¹X')⁻¹.
+    # The general Woodbury solve loses precision for small penalties.
+    mul!(rdg.XtXpΛ_div_Xt, rdg.X', pred.wdb.Dp)
+    ldiv!(pred.wdb.A, rdg.XtXpΛ_div_Xt)
+    mul!(rdg.β_curr, rdg.XtXpΛ_div_Xt, rdg.Y)
+end
+
 function StatsBase.fit!(rdg::BasicGroupRidgeWorkspace, λs)
     λs = isa(λs, MutableNamedTuple) ? collect(values(λs)) : λs
     rdg.λs .= λs
     update_λs!(rdg.XtXpΛ_chol, rdg.groups, λs)
-    #rdg.XtXpΛ .= Symmetric(rdg.XtX + Diagonal(group_expand(rdg.groups, λs)))
-    #cholesky!(rdg.XtXpΛ)
-    ldiv!(rdg.β_curr, rdg.XtXpΛ_chol, rdg.XtY)
+    _ridge_fit!(rdg, rdg.XtXpΛ_chol)
     mul!(rdg.Y_hat, rdg.X, rdg.β_curr)
-    ldiv!(rdg.XtXpΛ_div_Xt, rdg.XtXpΛ_chol, rdg.X')
-    rdg.XtXpΛ_div_Xt ./= rdg.n
     _prod_diagonals!(rdg.leverage_store, rdg.X, rdg.XtXpΛ_div_Xt)
     # Centering fits an unpenalized intercept, orthogonal to the centered columns.
     if rdg.intercept

@@ -46,3 +46,23 @@ end
     @test report(mach).loos ≈ scores
     @test report(mach).best_loo ≈ minimum(scores)
 end
+
+@testset "Woodbury near interpolation" begin
+    rng = MersenneTwister(31)
+    n, p = 20, 100
+    X = randn(rng, n, p)
+    y = randn(rng, n)
+    groups = GroupedFeatures([30, 70])
+    λs = [1e-6, 2e-6]
+    penalties = group_expand(groups, λs)
+    for center in (true, false)
+        model = MultiGroupRidgeRegressor(; groups, λs, center, scale=false, decomposition=:woodbury)
+        mach = machine(model, MLJ.table(X), y)
+        fit!(mach; verbosity=0)
+        expected = refit_loo(X, y, penalties; intercept=center)
+        @test loo_error(mach.cache) ≈ expected rtol=1e-7
+        w = mach.cache
+        β = (w.X'w.X + n * Diagonal(penalties)) \ (w.X'w.Y)
+        @test w.β_curr ≈ β rtol=1e-7
+    end
+end
