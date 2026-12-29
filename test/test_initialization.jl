@@ -27,6 +27,16 @@ using Test
         end
     end
 
+    @testset "Woodbury moments with an excluded group" begin
+        wide = randn(rng, n, 250)
+        gs = GroupedFeatures([35, 100, 115])
+        model = MultiGroupRidgeRegressor(; groups=gs, λs=[0.1, Inf, 1.2])
+        w = StatsBase.fit(model, wide, y, gs)
+        M = w.XtXpΛ_div_Xt * wide
+        blocks = [group_idx(gs, i) for i in 1:3]
+        @test MomentTunerSetup(w).M_squared ≈ [sum(abs2, M[g,h]) for g in blocks, h in blocks]
+    end
+
     @testset "Wrapped initializer workspace" begin
         # A sigma-ridge initializer returns a named-tuple cache containing its
         # workspace; ordinary ridge initializers return the workspace directly.

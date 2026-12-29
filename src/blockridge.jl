@@ -101,8 +101,7 @@ end
 
 function trace_XtX(wbpred::WoodburyRidgePredictor)
     n = size(wbpred.X, 1)
-    # recall XtX here really is XtX/n
-    tr(wbpred.X' * wbpred.X) / n #make more efficient later.
+    sum(abs2, wbpred.X) / n
 end
 
 Base.@kwdef mutable struct BasicGroupRidgeWorkspace{
@@ -221,24 +220,37 @@ Base.@kwdef struct MomentTunerSetup{
     M_squared::FM
 end
 
+function _moment_blocks(rdg::BasicGroupRidgeWorkspace, indices)
+    M = XtXpΛ_ldiv_XtX(rdg.XtXpΛ_chol)
+    # Row g predicts the squared norm of the fitted coefficients in group g.
+    [sum(abs2, view(M, g, h)) for g in indices, h in indices]
+end
+
+function _moment_blocks(rdg::BasicGroupRidgeWorkspace{<:WoodburyRidgePredictor}, indices)
+    # M_gh = N_g X_h. Compute its squared norm as tr(X_h' N_g' N_g X_h)
+    # without forming a p by p matrix, even when there are many groups.
+    X = rdg.X
+    tmp = similar(X)
+    M_squared = zeros(eltype(X), length(indices), length(indices))
+    for (g, rows) in enumerate(indices)
+        N_g = view(rdg.XtXpΛ_div_Xt, rows, :)
+        mul!(tmp, N_g' * N_g, X)
+        for (h, cols) in enumerate(indices)
+            M_squared[g, h] = dot(view(X, :, cols), view(tmp, :, cols))
+        end
+    end
+    M_squared
+end
+
 function MomentTunerSetup(rdg::BasicGroupRidgeWorkspace)
     grps = rdg.groups
     n = rdg.n
     ps = grps.ps
-    ngroups = grps.num_groups
+    indices = [group_idx(grps, g) for g in 1:ngroups(grps)]
     beta_norms_squared = group_summary(grps, rdg.β_curr, x -> sum(abs2, x))
     N_matrix = rdg.XtXpΛ_div_Xt # N from the paper divided by sqrt(n)
-    M_matrix = XtXpΛ_ldiv_XtX(rdg.XtXpΛ_chol) #TODO 1
-    N_norms_squared = Vector{eltype(beta_norms_squared)}(undef, ngroups)
-    M_squared = Matrix{eltype(beta_norms_squared)}(undef, ngroups, ngroups)
-
-    for g = 1:ngroups
-        N_norms_squared[g] = sum(abs2, N_matrix[group_idx(grps, g), :])
-        for h = 1:ngroups
-            # Row g predicts the squared norm of the fitted coefficients in group g.
-            M_squared[g, h] = sum(abs2, @view M_matrix[group_idx(grps, g), group_idx(grps, h)])
-        end
-    end
+    N_norms_squared = [sum(abs2, view(N_matrix, g, :)) for g in indices]
+    M_squared = _moment_blocks(rdg, indices)
     MomentTunerSetup(
         ps = ps,
         n = n,
