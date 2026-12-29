@@ -118,7 +118,7 @@ Base.@kwdef mutable struct BasicGroupRidgeWorkspace{
     λs::V = ones(groups.num_groups)
     XtY::V = X' * Y ./ n
     XtXpΛ_chol::CP = CholeskyRidgePredictor(X)
-    XtXpΛ_div_Xt::M = XtXpΛ_chol \ X' .\ n
+    XtXpΛ_div_Xt::M = (XtXpΛ_chol \ X') ./ n
     β_curr::V = XtXpΛ_chol \ XtY
     leverage_store::V = zeros(n)
     Y_hat::V = X * β_curr
@@ -209,8 +209,8 @@ function MomentTunerSetup(rdg::BasicGroupRidgeWorkspace)
     for g = 1:ngroups
         N_norms_squared[g] = sum(abs2, N_matrix[group_idx(grps, g), :])
         for h = 1:ngroups
-            # Mij  is entry (j,i)  and dived by p_i
-            M_squared[h, g] = sum(abs2, M_matrix[group_idx(grps, g), group_idx(grps, h)])
+            # Row g predicts the squared norm of the fitted coefficients in group g.
+            M_squared[g, h] = sum(abs2, @view M_matrix[group_idx(grps, g), group_idx(grps, h)])
         end
     end
     MomentTunerSetup(

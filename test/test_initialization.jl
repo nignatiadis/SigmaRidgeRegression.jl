@@ -13,6 +13,20 @@ using Test
     table = MLJ.table(X)
     groups = GroupedFeatures([3, 5])
 
+    @testset "Moment equations with unequal initial penalties" begin
+        λs = [0.15, 1.2]
+        S = X'X / n
+        M = (S + Diagonal(group_expand(groups, λs))) \ S
+        # Distinct penalties make the off-diagonal blocks asymmetric.
+        expected = [sum(abs2, M[g, h]) for g in (1:3, 4:8), h in (1:3, 4:8)]
+        for predictor in (CholeskyRidgePredictor, WoodburyRidgePredictor)
+            w = BasicGroupRidgeWorkspace(; X, Y=y, groups, XtXpΛ_chol=predictor(X))
+            @test w.XtXpΛ_div_Xt ≈ (X'X + n * I) \ X'
+            fit!(w, λs)
+            @test MomentTunerSetup(w).M_squared ≈ expected
+        end
+    end
+
     @testset "Wrapped initializer workspace" begin
         # A sigma-ridge initializer returns a named-tuple cache containing its
         # workspace; ordinary ridge initializers return the workspace directly.
