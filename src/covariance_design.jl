@@ -17,7 +17,7 @@ function simulate_rotated_design(cov, n; rotated_measure = Normal())
     Σ = get_Σ(cov)
     Σ_chol = cholesky(Σ)
     p = nfeatures(cov)
-    X = rand(rotated_measure, n, p) * Σ_chol.UL
+    X = rand(rotated_measure, n, p) * Σ_chol.U
     X
 end
 

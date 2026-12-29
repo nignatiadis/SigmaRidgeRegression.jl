@@ -29,10 +29,11 @@ cov1 = SigmaRidgeRegression.UniformScalingCovarianceDesign(p=100, scaling=2.5)
     innovations = DiscreteNonParametric([-1.0, 1.0], [0.5, 0.5])
     block = set_groups(BlockCovarianceDesign([AR1Design(), AR1Design()]),
                        GroupedFeatures([3, 5]))
-    for design in (IdentityCovarianceDesign(p=8), AR1Design(p=8), block)
+    lower = Symmetric([1.0 0.0; 0.65 1.2], :L)
+    for design in (IdentityCovarianceDesign(p=8), AR1Design(p=8), block, lower)
         X = simulate_rotated_design(design, 20; rotated_measure=innovations)
         Z = X / cholesky(Matrix(get_Σ(design))).U
-        @test size(X) == (20, 8)
+        @test size(X) == (20, nfeatures(design))
         @test all(z -> isapprox(abs(z), 1.0), Z)
     end
 end
