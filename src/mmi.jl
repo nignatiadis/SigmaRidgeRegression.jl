@@ -56,6 +56,9 @@ function MMI.fit(m::FixedLambdaGroupRidgeRegressor, verb::Int, X, y)
         )
         y_transform =
             StatsBase.fit(ZScoreTransform, y; dims = 1, center = center, scale = scale)
+        # Leave constant columns unscaled, including columns constant in a CV fold.
+        replace!(x_transform.scale, 0.0 => 1.0)
+        replace!(y_transform.scale, 0.0 => 1.0)
         Xmatrix = StatsBase.transform(x_transform, Xmatrix)
         y = StatsBase.transform(y_transform, y)
     else
@@ -209,6 +212,8 @@ function _tuning_grid(tuning::DefaultTuning, model, fitted_machine, rng)
     @unpack resolution, n, scale = tuning
     if tuning.param_max === :default
         param_max = _default_hyperparameter_maximum(model, fitted_machine)
+        # When every fitted coefficient is zero, any positive penalty gives the same fit.
+        iszero(param_max) && (param_max = 1.0)
     elseif isa(tuning.param_max, Number)
         param_max = tuning.param_max
     else

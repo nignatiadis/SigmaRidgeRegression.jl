@@ -108,3 +108,29 @@ end
     fit!(mach; verbosity=0)
     @test length(report(mach).loos) == 6
 end
+
+@testset "Constant features and responses" begin
+    rng = MersenneTwister(6)
+    X = randn(rng, 30, 4)
+    y = randn(rng, 30)
+    table = MLJ.table([ones(30) X])
+    for decomposition in (:cholesky, :woodbury)
+        model = SingleGroupRidgeRegressor(; decomposition)
+        full = machine(model, table, y)
+        reduced = machine(deepcopy(model), MLJ.table(X), y)
+        fit!(full; verbosity=0)
+        fit!(reduced; verbosity=0)
+        @test predict(full) ≈ predict(reduced)
+
+        model = LooSigmaRidgeRegressor(; groups=GroupedFeatures([1, 4]), decomposition,
+                                       tuning=DefaultTuning(resolution=5))
+        mach = machine(model, table, y)
+        fit!(mach; verbosity=0)
+        @test all(isfinite, report(mach).loos)
+        @test report(mach).best_λs[1] == Inf
+        constant = machine(deepcopy(model), table, fill(3.0, 30))
+        fit!(constant; verbosity=0)
+        @test predict(constant) == fill(3.0, 30)
+        @test report(constant).best_loo == 0
+    end
+end

@@ -264,7 +264,8 @@ end
 function σ_squared_max(mom::MomentTunerSetup)
     u = mom.beta_norms_squared
     v = mom.N_norms_squared
-    maximum(u ./ v)
+    # A group of constant centered columns contributes neither signal nor noise.
+    maximum((u[i] / v[i] for i in eachindex(v) if v[i] > 0); init = zero(eltype(u)))
 end
 
 function get_αs_squared(mom::MomentTunerSetup, σ_squared)
