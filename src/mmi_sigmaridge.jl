@@ -26,6 +26,7 @@ Base.@kwdef mutable struct SigmaRidgeRegressor{G,T,M} <:
 end
 
 _main_hyperparameter(::SigmaRidgeRegressor) = :σ
+_loo_penalties(m::SigmaRidgeRegressor, cache) = get_λs(cache.mom, abs2(m.σ))
 MMI.deep_properties(::Type{<:SigmaRidgeRegressor}) = (:groups,)
 
 function _default_hyperparameter_maximum(model::SigmaRidgeRegressor, fitted_machine)

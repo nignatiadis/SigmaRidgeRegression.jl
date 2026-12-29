@@ -143,14 +143,27 @@ function loo_error(rdg::BasicGroupRidgeWorkspace)
 end
 
 function loo_error(rdg::BasicGroupRidgeWorkspace{<:WoodburyRidgePredictor})
+    _woodbury_loo(rdg, rdg.XtXpΛ_chol.wdb.Dp)
+end
+
+function _woodbury_loo(rdg, P)
     # I - H = nP. The factor n cancels, and neither residuals nor diagonal
     # entries need to be obtained by subtracting nearly equal numbers.
-    P = rdg.XtXpΛ_chol.wdb.Dp
     if rdg.intercept
         u = vec(sum(P; dims=2))
         P = P - u * u' / sum(u)
     end
     sum(abs2, (P * rdg.Y) ./ diag(P)) / rdg.n
+end
+
+function _kernel_loo(rdg, kernels, λs)
+    _check_penalties(λs, rdg.groups, true)
+    # XΛ⁻¹X' = sum_g X_g X_g' / λ_g. Only the weights change along the path.
+    A = Matrix{eltype(rdg.X)}(rdg.n * I, rdg.n, rdg.n)
+    for g in eachindex(kernels)
+        isfinite(λs[g]) && (A .+= kernels[g] ./ λs[g])
+    end
+    _woodbury_loo(rdg, inv(cholesky!(Symmetric(A))))
 end
 
 function mse_ridge(rdg::BasicGroupRidgeWorkspace, X_test, Y_test)

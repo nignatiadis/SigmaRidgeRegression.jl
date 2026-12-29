@@ -268,6 +268,24 @@ _groups(loo::LooRidgeRegressor) = _groups(loo.ridge)
 _workspace(wk::BasicGroupRidgeWorkspace) = wk
 _workspace(wk) = wk.workspace
 
+_loo_penalties(m::SingleGroupRidgeRegressor, w) = fill(m.λ, ngroups(w))
+_loo_penalties(m::MultiGroupRidgeRegressor, w) = collect(values(m.λs))
+
+function _loo_kernels(w, ridge, tuning)
+    tuning isa DefaultTuning || return nothing
+    w.XtXpΛ_chol isa WoodburyRidgePredictor || return nothing
+    # A common penalty needs just one kernel, even for a grouped initializer.
+    k = ridge isa SingleGroupRidgeRegressor ? 1 : ngroups(w)
+    # Limit the space for the kernels to the size of the design matrix.
+    k * w.n > w.p && return nothing
+    X = w.X
+    k == 1 && return [X * X']
+    map(1:k) do g
+        Xg = view(X, :, group_idx(w.groups, g))
+        Xg * Xg'
+    end
+end
+
 function MMI.fit(m::LooRidgeRegressor, verb::Int, X, y)
     ridge = m.ridge
     mach = MLJ.machine(ridge, X, y)
@@ -277,12 +295,19 @@ function MMI.fit(m::LooRidgeRegressor, verb::Int, X, y)
 
     ridge_workspace = _workspace(mach.cache)
     param_range, model_grid, param_max = _tuning_grid(m.tuning, ridge, mach, m.rng)
+    kernels = _loo_kernels(ridge_workspace, ridge, m.tuning)
     history = map(model_grid) do newm
         param = _main_hyperparameter_value(newm)
-        mach.model = newm
-        fit!(mach; verbosity = 0)
-        λ = deepcopy(ridge_workspace.λs)
-        loo = loo_error(ridge_workspace)
+        if isnothing(kernels)
+            mach.model = newm
+            fit!(mach; verbosity = 0)
+            λ = deepcopy(ridge_workspace.λs)
+            loo = loo_error(ridge_workspace)
+        else
+            # Leave the fitted workspace intact until we refit the selected model.
+            λ = _loo_penalties(newm, mach.cache)
+            loo = _kernel_loo(ridge_workspace, kernels, λ)
+        end
         (loo = loo, param = param, model = newm, λ = λ)
     end
     loos = [h.loo for h in history]

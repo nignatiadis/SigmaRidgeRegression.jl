@@ -3,6 +3,7 @@ using LinearAlgebra
 using Random
 using Test
 using SigmaRidgeRegression
+import StatsBase
 
 # Refit with the same n * λ as in the full sample, omitting infinite penalties.
 function refit_loo(X, y, penalties; intercept)
@@ -65,4 +66,40 @@ end
         β = (w.X'w.X + n * Diagonal(penalties)) \ (w.X'w.Y)
         @test w.β_curr ≈ β rtol=1e-7
     end
+end
+
+@testset "Woodbury leave-one-out paths" begin
+    rng = MersenneTwister(59)
+    X = randn(rng, 16, 90)
+    y = X[:, 1] + randn(rng, 16)
+    groups = GroupedFeatures([20, 70])
+    tuning = DefaultTuning(resolution=5)
+    for center in (true, false)
+        models = (SingleGroupRidgeRegressor(; groups, center),
+                  MultiGroupRidgeRegressor(; groups, center),
+                  SigmaRidgeRegressor(; groups, center))
+        for ridge in models
+            mach = machine(LooRidgeRegressor(; ridge, tuning), MLJ.table(X), y)
+            fit!(mach; verbosity=0)
+            w = mach.cache
+            r = report(mach)
+            # Refit every candidate on the same standardized data.
+            ref = BasicGroupRidgeWorkspace(; X=w.X, Y=w.Y, groups, intercept=center,
+                                            XtXpΛ_chol=WoodburyRidgePredictor(w.X))
+            @test r.loos ≈ [fit!(ref, λ) for λ in r.λs]
+            fit!(ref, r.best_λs)
+            @test w.λs == r.best_λs
+            @test w.β_curr ≈ ref.β_curr
+            @test w.leverage_store ≈ ref.leverage_store
+            @test loo_error(w) ≈ r.best_loo
+        end
+    end
+
+    # With many small groups, only the common penalty needs a single kernel.
+    small = GroupedFeatures(fill(10, 9))
+    ridge = SingleGroupRidgeRegressor(; groups=small)
+    w = StatsBase.fit(ridge, X, y, small)
+    @test length(SigmaRidgeRegression._loo_kernels(w, ridge, tuning)) == 1
+    sigma = SigmaRidgeRegressor(; groups=small)
+    @test isnothing(SigmaRidgeRegression._loo_kernels(w, sigma, tuning))
 end
