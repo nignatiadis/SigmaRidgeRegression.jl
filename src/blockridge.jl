@@ -53,7 +53,7 @@ end
 
 
 """
-Used typically for p >> n and n reasonably small
+Used typically for p >> n and n reasonably small. Requires positive penalties.
 """
 struct WoodburyRidgePredictor{M<:AbstractMatrix,S<:SymWoodbury} <:
        SigmaRidgeRegression.AbstractRidgePredictor
@@ -172,8 +172,19 @@ function _ridge_fit!(rdg, pred::WoodburyRidgePredictor)
     mul!(rdg.β_curr, rdg.XtXpΛ_div_Xt, rdg.Y)
 end
 
+function _check_penalties(λs, groups, woodbury)
+    if !(λs isa Number) && length(λs) != ngroups(groups)
+        throw(DimensionMismatch("Expected one penalty per group"))
+    end
+    all(λ -> λ >= 0, λs) || throw(ArgumentError("Ridge penalties must be nonnegative"))
+    if woodbury && any(iszero, λs)
+        throw(ArgumentError("Woodbury requires positive penalties"))
+    end
+end
+
 function StatsBase.fit!(rdg::BasicGroupRidgeWorkspace, λs)
     λs = isa(λs, MutableNamedTuple) ? collect(values(λs)) : λs
+    _check_penalties(λs, rdg.groups, rdg.XtXpΛ_chol isa WoodburyRidgePredictor)
     rdg.λs .= λs
     update_λs!(rdg.XtXpΛ_chol, rdg.groups, λs)
     _ridge_fit!(rdg, rdg.XtXpΛ_chol)

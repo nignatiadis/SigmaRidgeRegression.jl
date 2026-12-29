@@ -5,6 +5,23 @@ using Random
 using Test
 import Tables
 
+@testset "Ridge inputs" begin
+    X = ones(4, 3)
+    y = ones(4)
+    groups = GroupedFeatures([1, 2])
+    model = SingleGroupRidgeRegressor()
+    @test_throws DimensionMismatch StatsBase.fit(model, X, y[1:3], groups)
+    @test_throws DimensionMismatch StatsBase.fit(model, X, y, GroupedFeatures([4]))
+    @test_throws DimensionMismatch MultiGroupRidgeRegressor(; groups, λs=[1.0])
+    model.decomposition = :invalid
+    @test_throws ArgumentError StatsBase.fit(model, X, y, groups)
+    model.decomposition = :woodbury
+    w = StatsBase.fit(model, X, y, groups)
+    @test_throws ArgumentError fit!(w, [-0.1, 1.0])
+    @test_throws ArgumentError fit!(w, [0.0, 1.0])
+    @test w.λs == [1.0, 1.0]
+end
+
 @testset "Current MLJ and Woodbury integration" begin
     rng = MersenneTwister(42)
     for (n, ps) in [(40, [5, 7]), (20, [45, 55])]

@@ -39,8 +39,7 @@ single_group_ridge_woodbury_machine = machine(single_group_ridge_reg_woodbury, X
 mljlm_ridge_machine = machine(mljlm_ridge, Xtable, Y)
 
 fit!(single_group_ridge_machine)
-@show "woodbury does not handle lamdbda =0 right now"
-@test_broken fit!(single_group_ridge_woodbury_machine)#cannot handle 0.0
+@test_throws ArgumentError fit!(single_group_ridge_woodbury_machine; verbosity=0)
 
 fit!(mljlm_ridge_machine)
 

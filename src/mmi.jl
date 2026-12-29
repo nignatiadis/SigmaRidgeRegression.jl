@@ -156,6 +156,7 @@ function MultiGroupRidgeRegressor(;
     scale = true,
 )
     ngr = ngroups(groups)
+    length(λs) == ngr || throw(DimensionMismatch("Expected one penalty per group"))
     λ_expr = Tuple(Symbol.(:λ, Base.OneTo(ngr)))
     λ_tupl = MutableNamedTuple{λ_expr}(tuple(λs...))
     MultiGroupRidgeRegressor(decomposition, λ_tupl, groups, center, scale)
