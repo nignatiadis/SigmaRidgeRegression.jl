@@ -113,6 +113,7 @@ Base.@kwdef mutable struct BasicGroupRidgeWorkspace{
     X::M
     Y::V
     groups::GroupedFeatures
+    intercept::Bool = false
     n::Integer = size(X, 1)
     p::Integer = size(X, 2)
     λs::V = ones(groups.num_groups)
@@ -158,6 +159,10 @@ function StatsBase.fit!(rdg::BasicGroupRidgeWorkspace, λs)
     ldiv!(rdg.XtXpΛ_div_Xt, rdg.XtXpΛ_chol, rdg.X')
     rdg.XtXpΛ_div_Xt ./= rdg.n
     _prod_diagonals!(rdg.leverage_store, rdg.X, rdg.XtXpΛ_div_Xt)
+    # Centering fits an unpenalized intercept, orthogonal to the centered columns.
+    if rdg.intercept
+        rdg.leverage_store .+= 1 / rdg.n
+    end
     loo_error(rdg)
 end
 

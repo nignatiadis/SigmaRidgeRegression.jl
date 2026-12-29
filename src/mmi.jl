@@ -63,7 +63,7 @@ function MMI.fit(m::FixedLambdaGroupRidgeRegressor, verb::Int, X, y)
     end
     p = size(Xmatrix, 2)
     groups = _groups(m, p)
-    workspace = StatsBase.fit(m, Xmatrix, y, groups)  # see end_to_end.jl
+    workspace = StatsBase.fit(m, Xmatrix, y, groups; intercept = center)
     βs = StatsBase.coef(workspace)
     fitresult = (coef = βs, x_transform = x_transform, y_transform = y_transform)
     # return
@@ -240,6 +240,8 @@ A MLJ model that wraps a `ridge` model such as `SigmaRidgeRegressor` and tunes
 its parameters by leave-one-out-cross-validation with `tuning` settings defaulting to
 [`DefaultTuning`](@ref). In case there is randomness in choosing the search space of
 hyperparameters, then the `rng` may be specified (defaults to `Random.GLOBAL_RNG`).
+With `center=true`, leave-one-out predictions refit the intercept. Scales and
+the σ-Ridge penalty path are held fixed at their full-sample values.
 """
 Base.@kwdef mutable struct LooRidgeRegressor{G,T} <: AbstractGroupRidgeRegressor
     ridge::G = SingleGroupRidgeRegressor()

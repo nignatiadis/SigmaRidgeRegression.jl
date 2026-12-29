@@ -42,6 +42,7 @@ end
 
 include("test_compatibility.jl")
 include("test_initialization.jl")
+include("test_loo.jl")
 
 @testset "MMI" begin
     include("test_mmi.jl")

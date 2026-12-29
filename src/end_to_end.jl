@@ -2,7 +2,8 @@ abstract type AbstractGroupRegressor <: MMI.Deterministic end
 abstract type AbstractGroupRidgeRegressor <: AbstractGroupRegressor end
 
 
-function StatsBase.fit(grp_ridge::AbstractGroupRidgeRegressor, X, Y, grp::GroupedFeatures)
+function StatsBase.fit(grp_ridge::AbstractGroupRidgeRegressor, X, Y, grp::GroupedFeatures;
+                       intercept = false)
     decomposition = grp_ridge.decomposition
     tuning = _main_hyperparameter_value(grp_ridge)
     nobs = length(Y)
@@ -17,7 +18,7 @@ function StatsBase.fit(grp_ridge::AbstractGroupRidgeRegressor, X, Y, grp::Groupe
     else
         "Only :default, :cholesky and :woodbury currently supported"
     end
-    workspace = BasicGroupRidgeWorkspace(X = X, Y = Y, groups = grp, XtXpΛ_chol = pred)
+    workspace = BasicGroupRidgeWorkspace(; X, Y, groups = grp, intercept, XtXpΛ_chol = pred)
     StatsBase.fit!(workspace, tuning)
     workspace
 end
