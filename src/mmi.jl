@@ -22,6 +22,7 @@ end
 
 _main_hyperparameter(::SingleGroupRidgeRegressor) = :λ
 _main_hyperparameter_value(m) = getproperty(m, _main_hyperparameter(m))
+MMI.deep_properties(::Type{<:SingleGroupRidgeRegressor}) = (:groups,)
 
 function _default_hyperparameter_maximum(
     model::FixedLambdaGroupRidgeRegressor,
@@ -64,6 +65,7 @@ function MMI.fit(m::FixedLambdaGroupRidgeRegressor, verb::Int, X, y)
     p = size(Xmatrix, 2)
     groups = _groups(m, p)
     workspace = StatsBase.fit(m, Xmatrix, y, groups; intercept = center)
+    workspace.cache = deepcopy(m)
     βs = StatsBase.coef(workspace)
     fitresult = (coef = βs, x_transform = x_transform, y_transform = y_transform)
     # return
@@ -71,13 +73,17 @@ function MMI.fit(m::FixedLambdaGroupRidgeRegressor, verb::Int, X, y)
 end
 
 function MMI.update(
-    model::AbstractGroupRidgeRegressor,
+    model::FixedLambdaGroupRidgeRegressor,
     verbosity::Int,
     old_fitresult,
     old_cache,
     X,
     y,
 )
+    # Reuse the factorization workspace only for changes to the penalties.
+    if !MMI.is_same_except(model, old_cache.cache, _main_hyperparameter(model))
+        return MMI.fit(model, verbosity, X, y)
+    end
     new_λ = _main_hyperparameter_value(model)
     StatsBase.fit!(old_cache, new_λ)
     βs = StatsBase.coef(old_cache)
@@ -136,6 +142,7 @@ mutable struct MultiGroupRidgeRegressor{T,G<:GroupedFeatures} <:
 end
 
 _main_hyperparameter(::MultiGroupRidgeRegressor) = :λs
+MMI.deep_properties(::Type{<:MultiGroupRidgeRegressor}) = (:groups, :λs)
 _groups(m::MultiGroupRidgeRegressor, p) = m.groups
 
 function MultiGroupRidgeRegressor(;

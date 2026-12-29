@@ -26,6 +26,7 @@ Base.@kwdef mutable struct SigmaRidgeRegressor{G,T,M} <:
 end
 
 _main_hyperparameter(::SigmaRidgeRegressor) = :σ
+MMI.deep_properties(::Type{<:SigmaRidgeRegressor}) = (:groups,)
 
 function _default_hyperparameter_maximum(model::SigmaRidgeRegressor, fitted_machine)
     sqrt(σ_squared_max(fitted_machine.cache.mom))
@@ -59,7 +60,7 @@ function MMI.fit(m::SigmaRidgeRegressor, verb::Int, X, y)
     fit!(multiridge_machine; verbosity = verb)
 
     workspace = multiridge_machine.cache
-    cache = (workspace = workspace, mom = mom, multiridge_machine = multiridge_machine)
+    cache = (; workspace, mom, multiridge_machine, model = deepcopy(m))
 
     βs = StatsBase.coef(workspace)
     x_transform = multiridge_machine.fitresult.x_transform
@@ -79,7 +80,10 @@ function MMI.update(
     X,
     y,
 )
-    @unpack init_model, decomposition, center, scale, groups = model
+    if !MMI.is_same_except(model, old_cache.model, :σ)
+        return MMI.fit(model, verbosity, X, y)
+    end
+    @unpack decomposition, center, scale, groups = model
 
     workspace = old_cache.workspace
     multiridge_machine = old_cache.multiridge_machine
@@ -97,13 +101,11 @@ function MMI.update(
     multiridge_machine.model = multiridge
     fit!(multiridge_machine; verbosity = verbosity)
 
-    cache = (workspace = workspace, mom = mom, multiridge_machine = multiridge_machine)
-
     βs = StatsBase.coef(workspace)
     x_transform = multiridge_machine.fitresult.x_transform
     y_transform = multiridge_machine.fitresult.y_transform
     fitresult = (coef = βs, x_transform = x_transform, y_transform = y_transform)
-    return fitresult, cache, NamedTuple{}()
+    return fitresult, old_cache, NamedTuple{}()
 end
 
 """

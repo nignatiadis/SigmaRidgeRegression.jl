@@ -68,3 +68,43 @@ end
         @test collect(Tables.columnnames(selected)) == names
     end
 end
+
+@testset "MLJ updates after changing a model" begin
+    rng = MersenneTwister(102)
+    X = MLJ.table(randn(rng, 30, 8))
+    y = randn(rng, 30) .+ 4
+    groups = GroupedFeatures([3, 5])
+    ridge = SingleGroupRidgeRegressor(; groups, scale=false)
+    mach = machine(ridge, X, y)
+    fit!(mach; verbosity=0)
+    workspace = mach.cache
+    ridge.λ = 2.0
+    fit!(mach; verbosity=0)
+    @test mach.cache === workspace
+    ridge.center = false
+    fit!(mach; verbosity=0)
+    fresh = machine(deepcopy(ridge), X, y)
+    fit!(fresh; verbosity=0)
+    @test predict(mach) ≈ predict(fresh)
+
+    sigma = SigmaRidgeRegressor(; groups, init_model=ridge, center=false, scale=false)
+    mach = machine(sigma, X, y)
+    fit!(mach; verbosity=0)
+    mom = mach.cache.mom
+    sigma.σ = 0.5
+    fit!(mach; verbosity=0)
+    @test mach.cache.mom === mom
+    sigma.init_model.λ = 0.3
+    fit!(mach; verbosity=0)
+    fresh = machine(deepcopy(sigma), X, y)
+    fit!(fresh; verbosity=0)
+    @test mach.cache.mom.M_squared ≈ fresh.cache.mom.M_squared
+    @test predict(mach) ≈ predict(fresh)
+
+    loo = LooRidgeRegressor(; tuning=DefaultTuning(resolution=5))
+    mach = machine(loo, X, y)
+    fit!(mach; verbosity=0)
+    loo.tuning = DefaultTuning(resolution=6)
+    fit!(mach; verbosity=0)
+    @test length(report(mach).loos) == 6
+end
