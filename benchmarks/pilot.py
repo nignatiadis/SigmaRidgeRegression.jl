@@ -39,8 +39,8 @@ def oracle(X, y, sd):
     return sd * (Z.T @ np.linalg.solve(Z @ Z.T + 25 * np.eye(len(y)), y))
 
 
-def banded(X, y, k, folds, seed, solver):
-    n, p = X.shape
+def banded(X, y, sizes, folds, seed, solver):
+    n = len(y)
     cv = [(np.flatnonzero(folds != i), np.flatnonzero(folds == i)) for i in range(1, 6)]
     params = dict(progress_bar=False)
     if solver == "random_search":
@@ -48,9 +48,10 @@ def banded(X, y, k, folds, seed, solver):
     model = MultipleKernelRidgeCV(kernels="precomputed", solver=solver, solver_params=params,
                                   cv=cv, fit_intercept=False, random_state=seed)
     start = perf_counter()
-    kernels = np.stack([g @ g.T for g in np.split(X, k, axis=1)])
+    groups = np.split(X, np.cumsum(sizes)[:-1], axis=1)
+    kernels = np.stack([g @ g.T for g in groups])
     model.fit(kernels, y)
-    weights = np.repeat(np.exp(model.deltas_.ravel()), p // k)
+    weights = np.repeat(np.exp(model.deltas_.ravel()), sizes)
     beta = weights * (X.T @ model.dual_coef_.ravel())
     elapsed = perf_counter() - start
     np.testing.assert_allclose(X @ beta, model.predict(kernels).ravel(), atol=1e-6, rtol=1e-6)
@@ -63,10 +64,17 @@ def run(task, smoke, out):
     p = 800
     if smoke:
         n, p = n // 5, p // 5
-    seed = 2026 + rep
     X, y, beta, sd = draw(n, p, design, rep)
-    folds = 1 + np.random.default_rng(seed + 100).permutation(np.arange(n) % 5)
     covariance = .8**np.abs(np.subtract.outer(np.arange(p), np.arange(p))) if design == "ar" else None
+    evaluate(task, rep, design, out, X, y, beta, [p // k] * k, covariance, 25, oracle(X, y, sd))
+
+
+def evaluate(task, rep, design, out, X, y, beta, sizes, covariance, noise_var, bayes):
+    n, p = X.shape
+    k = len(sizes)
+    assert sum(sizes) == p and min(sizes) > 0
+    seed = 2026 + rep
+    folds = 1 + np.random.default_rng(seed + 100).permutation(np.arange(n) % 5)
     print(f"task={task} rep={rep} n={n} p={p} design={design} k={k}", flush=True)
     print(f"NumPy {np.__version__}, Himalaya {himalaya.__version__}", flush=True)
     out.mkdir(parents=True, exist_ok=True)
@@ -82,11 +90,11 @@ def run(task, smoke, out):
             if b.shape != (p,) or not np.isfinite(b).all():
                 raise ValueError(f"Invalid coefficients for {method}")
             err = b - beta
-            mse = 25 + (err @ err if covariance is None else err @ covariance @ err)
+            mse = noise_var + (err @ err if covariance is None else err @ covariance @ err)
         rows.append((task, rep, n, p, design, k, method, mse, seconds, parameter, code))
         print(method, mse, seconds, code, flush=True)
 
-    record("bayes", oracle(X, y, sd))
+    record("bayes", bayes)
     with TemporaryDirectory() as scratch:
         path = Path(scratch)
         np.r_[X.T.ravel(), y].tofile(path / "train.bin")
@@ -97,7 +105,7 @@ def run(task, smoke, out):
             "r": ["Rscript", "--vanilla", "competitors.R"],
         }
         for name, command in workers.items():
-            subprocess.run(command + [scratch, str(n), str(p), str(k)], check=True)
+            subprocess.run(command + [scratch, str(n), *map(str, sizes)], check=True)
             with (path / f"{name}.csv").open() as f:
                 for method, seconds, parameter, code in csv.reader(f):
                     coef = path / f"{method}.bin"
@@ -106,8 +114,8 @@ def run(task, smoke, out):
                         raise FileNotFoundError(coef)
                     record(method, b, seconds, parameter, code)
     for solver in ("random_search", "hyper_gradient"):
-        banded(X[:40, :32], y[:40], 2, np.tile(np.arange(1, 6), 8), seed, solver)
-        b, elapsed = banded(X, y, k, folds, seed, solver)
+        banded(X[:40, :32], y[:40], [16, 16], np.tile(np.arange(1, 6), 8), seed, solver)
+        b, elapsed = banded(X, y, sizes, folds, seed, solver)
         record("himalaya_" + solver, b, elapsed)
 
     methods = {row[6] for row in rows}

@@ -31,8 +31,8 @@ function marginal(X, y, groups, pilot, grid)
     beta, selected
 end
 
-function fit_models(X, y, k)
-    groups = GroupedFeatures(fill(size(X, 2) ÷ k, k))
+function fit_models(X, y, sizes)
+    groups = GroupedFeatures(sizes)
     single = LooRidgeRegressor(ridge=SingleGroupRidgeRegressor(; groups, center=false, scale=false))
     sigma = LooSigmaRidgeRegressor(; groups, center=false, scale=false)
     function train(model)
@@ -53,16 +53,17 @@ function fit_models(X, y, k)
      ("sigma_ml", t_single + t_ml, σ, beta))
 end
 
-function main(dir, n, p, k)
+function main(dir, n, sizes)
+    p = sum(sizes)
     X, y = open(joinpath(dir, "train.bin")) do io
         read!(io, zeros(n, p)), read!(io, zeros(n))
     end
     println("Julia ", VERSION, ", MLJ ", pkgversion(MLJ), ", SigmaRidgeRegression ",
             pkgversion(SigmaRidgeRegression), " at ", pathof(SigmaRidgeRegression))
-    fit_models(X[1:40, 1:32], y[1:40], 2)
+    fit_models(X[1:40, 1:32], y[1:40], [16, 16])
     GC.gc()
     open(joinpath(dir, "julia.csv"), "w") do io
-        for (method, elapsed, param, beta) in fit_models(X, y, k)
+        for (method, elapsed, param, beta) in fit_models(X, y, sizes)
             @assert all(isfinite, beta)
             write(joinpath(dir, method * ".bin"), collect(beta))
             println(io, method, ",", elapsed, ",", param, ",")
@@ -70,4 +71,4 @@ function main(dir, n, p, k)
     end
 end
 
-main(ARGS[1], parse.(Int, ARGS[2:end])...)
+main(ARGS[1], parse(Int, ARGS[2]), parse.(Int, ARGS[3:end]))

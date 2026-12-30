@@ -1,8 +1,8 @@
 args <- commandArgs(trailingOnly=TRUE)
 dir <- args[1]
 n <- as.integer(args[2])
-p <- as.integer(args[3])
-k <- as.integer(args[4])
+sizes <- as.integer(args[-(1:2)])
+p <- sum(sizes)
 .libPaths(c(".Rlibrary", .libPaths()))
 suppressPackageStartupMessages({library(multiridge); library(adelie)})
 stopifnot(packageVersion("multiridge") == "1.11", packageVersion("adelie") == "1.0.10")
@@ -16,9 +16,9 @@ foldid <- scan(file.path(dir, "folds.txt"), integer(), quiet=TRUE)
 stopifnot(length(data) == n*p+n, length(foldid) == n, all(table(foldid) == n/5))
 clock <- function() proc.time()[["elapsed"]]
 
-fit <- function(X, y, k, foldid, save=FALSE) {
-    width <- ncol(X) %/% k
-    starts <- seq(1, ncol(X), by=width)
+fit <- function(X, y, sizes, foldid, save=FALSE) {
+    k <- length(sizes)
+    starts <- cumsum(c(1L, head(sizes, -1)))
     folds <- split(seq_along(foldid), foldid)
     record <- function(method, seconds, beta, parameter="", code="") {
         if (save) {
@@ -31,7 +31,7 @@ fit <- function(X, y, k, foldid, save=FALSE) {
         }
     }
     t <- clock()
-    blocks <- lapply(starts, function(i) X[, i:(i+width-1), drop=FALSE])
+    blocks <- Map(function(i, s) X[, i:(i+s-1), drop=FALSE], starts, sizes)
     XX <- lapply(blocks, tcrossprod)
     initial <- fastCV2(XXblocks=XX, Y=y, model="linear", intercept=FALSE, traceCV=FALSE)$lambdas
     init_time <- clock() - t
@@ -41,7 +41,7 @@ fit <- function(X, y, k, foldid, save=FALSE) {
         L <- chol(v * (diag(length(y)) + K))
         z <- backsolve(L, y, transpose=TRUE)
         loss <- sum(log(diag(L))) + (length(y)*log(2*pi) + sum(z^2))/2
-        ref <- drop(crossprod(X, v * backsolve(L, z))) / rep(pen, each=width)
+        ref <- drop(crossprod(X, v * backsolve(L, z))) / rep(pen, times=sizes)
         stopifnot(abs(loss - score) <= 1e-6 * max(1, abs(loss)),
                   max(abs(beta - ref)) <= 1e-6 * max(1, abs(ref)))
     }
@@ -76,7 +76,7 @@ fit <- function(X, y, k, foldid, save=FALSE) {
         K <- SigmaFromBlocks(XX, pen)
         m <- IWLSridge(K, Y=y, model="linear", intercept=FALSE)
         # predictIWLS at the identity recovers coefficients in the original coordinates.
-        beta <- drop(predictIWLS(m, Sigmanew=t(X)/rep(pen, each=width)))
+        beta <- drop(predictIWLS(m, Sigmanew=t(X)/rep(pen, times=sizes)))
         elapsed <- init_time + clock() - t
         stopifnot(max(abs(X %*% beta - m$Ypred)) < 1e-6 * max(abs(y)))
         if (method == "multiridge_mgcv")
@@ -92,12 +92,12 @@ fit <- function(X, y, k, foldid, save=FALSE) {
 
     t <- clock()
     lasso <- cv.grpnet(X, glm.gaussian(y), groups=starts, foldid=foldid,
-        penalty=rep(sqrt(width), k), intercept=FALSE, standardize=FALSE, n_threads=1)
+        penalty=sqrt(sizes), intercept=FALSE, standardize=FALSE, n_threads=1)
     beta <- as.numeric(as.matrix(coef(lasso, lambda="lambda.min")$betas))
     record("group_lasso", clock()-t, beta, lasso$lambda.min)
 }
 
 warm_p <- if (p <= n) 20L else 80L
-fit(X[1:40, seq_len(warm_p)], y[1:40], 2, rep(1:5, 8))
+fit(X[1:40, seq_len(warm_p)], y[1:40], rep(warm_p %/% 2L, 2), rep(1:5, 8))
 invisible(gc())
-fit(X, y, k, foldid, save=TRUE)
+fit(X, y, sizes, foldid, save=TRUE)
