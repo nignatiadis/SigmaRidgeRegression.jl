@@ -153,3 +153,18 @@ the fitted penalties and noise variance using a Cholesky factorization of
 the marginal covariance of y. These checks are outside the timed fit.
 An error produces a row marked `failed` with missing MSE and details in the
 log. Report failures and compare methods on common draws.
+
+## Summaries
+
+```sh
+.venv/bin/python summarize.py results/pilot results/extension > results/main.csv
+.venv/bin/python summarize.py results/paired > results/paired.csv
+```
+
+Pass only directories from the runs you want to combine. Duplicate
+replications within a setting are rejected. `draws` counts completed CSVs,
+`failed` counts missing MSEs for each method and `code_1` counts optimizer
+limit reports. Means use the `used` draws with all methods present.
+Positive differences favor σ-Ridge (CV). The paired Monte Carlo standard
+error is the sample standard deviation of the within-draw MSE differences
+divided by the square root of `used`.
