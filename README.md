@@ -11,7 +11,8 @@ Automatically and optimally-tuned Ridge regression when the features may be part
 See the manuscript below for a theoretical description of the method.
 >  Ignatiadis, Nikolaos, and Panagiotis Lolas. "σ-Ridge: group regularized ridge regression via empirical Bayes noise level cross-validation." [arXiv:2010.15817](https://arxiv.org/abs/2010.15817) (2020+)
 
-The folder `reproduction_code` in this repository contains code to reproduce the results of the paper.
+The folder [reproduction_code](reproduction_code/) contains code to reproduce the results of the paper.
+See [benchmarks](benchmarks/) for the group ridge simulations on Midway3.
 
 ## Installation
 To install the registered version, run
