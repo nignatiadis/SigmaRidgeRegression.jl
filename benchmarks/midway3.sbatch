@@ -6,7 +6,7 @@
 #SBATCH --mem-per-cpu=16000
 #SBATCH --account=pi-ignat
 #SBATCH --partition=caslake
-#SBATCH --array=0-299%8
+#SBATCH --array=0-299
 #SBATCH --output=logs/sigmaridge_%A_%a.out
 
 set -euo pipefail

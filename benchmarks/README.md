@@ -37,8 +37,8 @@ sbatch midway3.sbatch
 ```
 
 The [batch script](midway3.sbatch) requests one CPU, 16,000 MB and 12 hours
-per task on `caslake` under `pi-ignat`, with at most eight tasks running
-at once. Each task writes `results/pilot/task-NNN.csv`. To rerun a missing
+per task on `caslake` under `pi-ignat`. Slurm schedules all 300 tasks
+without an array throttle. Each task writes `results/pilot/task-NNN.csv`. To rerun a missing
 task, use e.g. `sbatch --array=17 midway3.sbatch`. Existing CSVs are
 protected. Use `--output` after the script name for a new run.
 
