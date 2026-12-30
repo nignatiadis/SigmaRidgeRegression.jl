@@ -94,10 +94,10 @@ def run(rep, experiment, index, out, smoke=False):
         ml_method = "mgcv" if p <= n else "multiridge_mgcv"
         workers = {
             "julia": ["julia", "--startup-file=no", "--threads=1", "--project=.", "sigma.jl"],
-            "r": ["Rscript", "--vanilla", "competitors.R", str(seed), str(sample.zeros)],
+            "r": ["Rscript", "--vanilla", "competitors.R", str(seed)],
         }
         for name, command in workers.items():
-            subprocess.run(command + [scratch, str(n), *map(str, sizes)], check=True)
+            subprocess.run(command + [scratch, str(n), str(sample.zeros), *map(str, sizes)], check=True)
             with (path / f"{name}.csv").open() as f:
                 for method, seconds, parameter, code in csv.reader(f):
                     coef = path / f"{method}.bin"
@@ -105,6 +105,8 @@ def run(rep, experiment, index, out, smoke=False):
                     if b is None and (method != ml_method or code not in ("failed", "unbounded")):
                         raise FileNotFoundError(coef)
                     record(method, b, seconds, parameter, code)
+        grid = np.fromfile(path / "path.bin").reshape(100, p + 4)
+        scores = np.column_stack((grid[:, :4], sample.risk(grid[:, 4:])))
     em_banded(X[:40, :32], y[:40], [16, 16])
     record("em_banded", *em_banded(X, y, sizes))
     for solver in ("random_search", "hyper_gradient"):
@@ -115,6 +117,8 @@ def run(rep, experiment, index, out, smoke=False):
     methods = {row[6] for row in rows}
     if len(methods) != 10 or ml_method not in methods:
         raise ValueError("Missing method")
+    np.savetxt(out / f"path-{task:03}.csv", scores, delimiter=",",
+               header="sigma,cv,ml,gcv,mse", comments="")
     temporary = target.with_suffix(".tmp")
     with temporary.open("w", newline="") as f:
         writer = csv.writer(f)
