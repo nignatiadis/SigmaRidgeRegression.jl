@@ -1,0 +1,131 @@
+"""Run one paired simulation from the benchmarks directory."""
+import argparse
+import csv
+import subprocess
+from functools import partial
+from itertools import product
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import perf_counter
+
+import himalaya
+import numpy as np
+from himalaya.backend import set_backend
+from himalaya.kernel_ridge import MultipleKernelRidgeCV
+from scipy.linalg import eigh
+
+# Use the divide-and-conquer eigensolver for the group kernels.
+set_backend("numpy").eigh = partial(eigh, driver="evd")
+SETTINGS = list(product((400, 800, 1600), ("iid", "ar"), (2, 4, 8, 16, 32)))
+SEED = 20261229
+
+
+def draw(n, p, design, rep):
+    # Recreate the same training sample for all five groupings.
+    rng = np.random.default_rng([SEED, rep])
+    X = rng.normal(size=(n, p))
+    if design == "ar":
+        for j in range(1, p):
+            X[:, j] = .8 * X[:, j-1] + .6 * X[:, j]
+    sd = np.repeat(np.linspace(0, 10, 32), p // 32) / np.sqrt(p // 32)
+    beta = rng.normal(size=p) * sd
+    y = X @ beta + 5 * rng.normal(size=n)
+    return X, y, beta, sd
+
+
+def oracle(X, y, sd):
+    Z = X * sd
+    return sd * (Z.T @ np.linalg.solve(Z @ Z.T + 25 * np.eye(len(y)), y))
+
+
+def banded(X, y, k, folds, seed, solver):
+    n, p = X.shape
+    cv = [(np.flatnonzero(folds != i), np.flatnonzero(folds == i)) for i in range(1, 6)]
+    params = dict(progress_bar=False)
+    if solver == "random_search":
+        params["alphas"] = n * 10.**np.arange(-6, 3.01, .25)
+    model = MultipleKernelRidgeCV(kernels="precomputed", solver=solver, solver_params=params,
+                                  cv=cv, fit_intercept=False, random_state=seed)
+    start = perf_counter()
+    kernels = np.stack([g @ g.T for g in np.split(X, k, axis=1)])
+    model.fit(kernels, y)
+    weights = np.repeat(np.exp(model.deltas_.ravel()), p // k)
+    beta = weights * (X.T @ model.dual_coef_.ravel())
+    elapsed = perf_counter() - start
+    np.testing.assert_allclose(X @ beta, model.predict(kernels).ravel(), atol=1e-6, rtol=1e-6)
+    return beta, elapsed
+
+
+def run(task, smoke, out):
+    rep, index = divmod(task, len(SETTINGS))
+    n, design, k = SETTINGS[index]
+    p = 800
+    if smoke:
+        n, p = n // 5, p // 5
+    seed = 2026 + rep
+    X, y, beta, sd = draw(n, p, design, rep)
+    folds = 1 + np.random.default_rng(seed + 100).permutation(np.arange(n) % 5)
+    covariance = .8**np.abs(np.subtract.outer(np.arange(p), np.arange(p))) if design == "ar" else None
+    print(f"task={task} rep={rep} n={n} p={p} design={design} k={k}", flush=True)
+    print(f"NumPy {np.__version__}, Himalaya {himalaya.__version__}", flush=True)
+    out.mkdir(parents=True, exist_ok=True)
+    target = out / f"task-{task:03}.csv"
+    if target.exists():
+        raise FileExistsError(target)
+    rows = []
+
+    def record(method, b, seconds="", parameter="", code=""):
+        if b is None:
+            mse = ""
+        else:
+            if b.shape != (p,) or not np.isfinite(b).all():
+                raise ValueError(f"Invalid coefficients for {method}")
+            err = b - beta
+            mse = 25 + (err @ err if covariance is None else err @ covariance @ err)
+        rows.append((task, rep, n, p, design, k, method, mse, seconds, parameter, code))
+        print(method, mse, seconds, code, flush=True)
+
+    record("bayes", oracle(X, y, sd))
+    with TemporaryDirectory() as scratch:
+        path = Path(scratch)
+        np.r_[X.T.ravel(), y].tofile(path / "train.bin")
+        np.savetxt(path / "folds.txt", folds, fmt="%d")
+        ml_method = "mgcv" if p <= n else "multiridge_mgcv"
+        workers = {
+            "julia": ["julia", "--startup-file=no", "--threads=1", "--project=.", "sigma.jl"],
+            "r": ["Rscript", "--vanilla", "competitors.R"],
+        }
+        for name, command in workers.items():
+            subprocess.run(command + [scratch, str(n), str(p), str(k)], check=True)
+            with (path / f"{name}.csv").open() as f:
+                for method, seconds, parameter, code in csv.reader(f):
+                    coef = path / f"{method}.bin"
+                    b = np.fromfile(coef) if coef.exists() else None
+                    if b is None and (method != ml_method or code != "failed"):
+                        raise FileNotFoundError(coef)
+                    record(method, b, seconds, parameter, code)
+    for solver in ("random_search", "hyper_gradient"):
+        banded(X[:40, :32], y[:40], 2, np.tile(np.arange(1, 6), 8), seed, solver)
+        b, elapsed = banded(X, y, k, folds, seed, solver)
+        record("himalaya_" + solver, b, elapsed)
+
+    methods = {row[6] for row in rows}
+    if len(methods) != 9 or ml_method not in methods:
+        raise ValueError("Missing method")
+    with target.open("x", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["task", "rep", "n", "p", "design", "k", "method", "mse",
+                         "fit_seconds", "parameter", "convergence"])
+        writer.writerows(rows)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("task", type=int)
+    parser.add_argument("--smoke", action="store_true", help="divide n and p by five")
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    if not 0 <= args.task < 300:
+        parser.error("pilot task must be in 0..299")
+    directory = "smoke" if args.smoke else "pilot"
+    run(args.task, args.smoke, args.output or Path("results") / directory)

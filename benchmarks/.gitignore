@@ -1,0 +1,5 @@
+.venv/
+.Rlibrary/
+__pycache__/
+logs/
+results/
