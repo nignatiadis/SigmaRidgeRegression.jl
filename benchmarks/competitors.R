@@ -1,8 +1,9 @@
 args <- commandArgs(trailingOnly=TRUE)
 seed <- as.integer(args[1])
-dir <- args[2]
-n <- as.integer(args[3])
-sizes <- as.integer(args[-(1:3)])
+zeros <- as.integer(args[2])
+dir <- args[3]
+n <- as.integer(args[4])
+sizes <- as.integer(args[-(1:4)])
 p <- sum(sizes)
 .libPaths(c(".Rlibrary", .libPaths()))
 suppressPackageStartupMessages({library(multiridge); library(adelie)})
@@ -86,7 +87,11 @@ fit <- function(X, y, sizes, foldid, save=FALSE) {
     }
     ridge("multiridge_cv")
     ml <- if (ncol(X) <= nrow(X)) "mgcv" else "multiridge_mgcv"
-    tryCatch(ridge(ml), error=function(e) {
+    # With full row rank on the regular observations, the density diverges
+    # as the noise variance tends to zero on the appended rows.
+    if (save && zeros > 0 && n - zeros <= p) {
+        record(ml, "", NULL, code="unbounded")
+    } else tryCatch(ridge(ml), error=function(e) {
         message(ml, " failed: ", conditionMessage(e))
         record(ml, "", NULL, code="failed")
     })
