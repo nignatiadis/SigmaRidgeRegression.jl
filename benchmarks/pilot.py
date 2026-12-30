@@ -14,7 +14,8 @@ from himalaya.backend import set_backend
 from himalaya.kernel_ridge import MultipleKernelRidgeCV
 from scipy.linalg import eigh
 
-from designs import SETTINGS, simulate
+from designs import SETTINGS, array_task, batch, simulate
+from results import read_groups, save_group
 
 # Use the divide-and-conquer eigensolver for the group kernels.
 set_backend("numpy").eigh = partial(eigh, driver="evd")
@@ -61,11 +62,15 @@ def fold_ids(experiment, n, seed):
 
 def run(rep, experiment, index, out, smoke=False):
     task = rep * len(SETTINGS[experiment]) + index
+    key = (experiment, task)
+    number = array_task(rep, experiment, index)
     out.mkdir(parents=True, exist_ok=True)
-    target = out / f"task-{task:03}.csv"
-    path_file = out / f"path-{task:03}.csv"
-    if target.exists() and path_file.exists():
-        print("Already fitted", target, flush=True)
+    target = out / f"task-{number:03}.csv"
+    path_file = out / f"path-{number:03}.csv"
+    if (target.exists() and path_file.exists()
+            and len(read_groups(target).get(key, ())) == 10
+            and len(read_groups(path_file).get(key, ())) == 100):
+        print("Already fitted", experiment, task, flush=True)
         return
     sample = simulate(experiment, index, rep, smoke)
     X, y, sizes = sample.X, sample.y, sample.sizes
@@ -74,6 +79,8 @@ def run(rep, experiment, index, out, smoke=False):
     seed = 2026 + rep
     folds = fold_ids(experiment, n, seed)
     print(f"{experiment} task={task} rep={rep} n={n} p={p} design={sample.design} k={k}", flush=True)
+    info = dict(experiment=experiment, task=task, rep=rep, n=n, p=p, design=sample.design,
+                k=k, zeros=sample.zeros, test_scale=sample.test_scale)
     rows = []
 
     def record(method, b, seconds="", parameter="", code=""):
@@ -83,8 +90,8 @@ def run(rep, experiment, index, out, smoke=False):
             if b.shape != (p,) or not np.isfinite(b).all():
                 raise ValueError(f"Invalid coefficients for {method}")
             mse = sample.risk(b)
-        rows.append((task, rep, n, p, sample.design, k, method, mse, seconds, parameter, code,
-                     experiment, sample.zeros, sample.test_scale))
+        rows.append(dict(**info, method=method, mse=mse, fit_seconds=seconds,
+                         parameter=parameter, convergence=code))
         print(method, mse, seconds, code, flush=True)
 
     record("bayes", sample.bayes)
@@ -115,31 +122,14 @@ def run(rep, experiment, index, out, smoke=False):
         b, elapsed = banded(X, y, sizes, folds, seed, solver)
         record("himalaya_" + solver, b, elapsed)
 
-    methods = {row[6] for row in rows}
+    methods = {row["method"] for row in rows}
     if len(methods) != 10 or ml_method not in methods:
         raise ValueError("Missing method")
-    np.savetxt(path_file, scores, delimiter=",", header="sigma,cv,ml,gcv,mse", comments="", fmt="%.17g")
-    temporary = target.with_suffix(".tmp")
-    with temporary.open("w", newline="") as f:
-        writer = csv.writer(f)
-        writer.writerow(["task", "rep", "n", "p", "design", "k", "method", "mse",
-                         "fit_seconds", "parameter", "convergence", "experiment", "zeros", "test_scale"])
-        writer.writerows(rows)
-    temporary.replace(target)
-
-
-def batch(task):
-    # Two tasks per replication. Split the paired designs evenly between them.
-    rep, side = divmod(task, 2)
-    design = ("iid", "ar")[side]
-    for experiment, settings in SETTINGS.items():
-        for i, setting in enumerate(settings):
-            if experiment in ("paired", "wide"):
-                include = i % 2 == side
-            else:
-                include = setting[1] == design
-            if include:
-                yield rep, experiment, i
+    path_rows = [dict(**info, sigma=s, cv=cv, ml=ml, gcv=gcv, mse=mse)
+                 for s, cv, ml, gcv, mse in scores]
+    # The method rows mark the setting as complete.
+    save_group(path_file, key, path_rows)
+    save_group(target, key, rows)
 
 
 if __name__ == "__main__":
@@ -165,4 +155,4 @@ if __name__ == "__main__":
     root = args.output or Path("results", "check" if args.smoke else "paper")
     print(f"NumPy {np.__version__}, Himalaya {himalaya.__version__}", flush=True)
     for rep, experiment, index in jobs:
-        run(rep, experiment, index, root / experiment, args.smoke)
+        run(rep, experiment, index, root, args.smoke)

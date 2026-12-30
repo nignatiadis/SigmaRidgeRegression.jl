@@ -1,11 +1,13 @@
 """Fast checks for the Midway task layout and the matched experiments."""
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from designs import SETTINGS, simulate
-from pilot import batch, fold_ids
+from designs import SETTINGS, array_task, batch, simulate
+from pilot import fold_ids
+from results import read_groups, save_group
 
 
 class SimulationTests(unittest.TestCase):
@@ -17,6 +19,21 @@ class SimulationTests(unittest.TestCase):
                     for name, settings in SETTINGS.items() for i in range(len(settings))}
         self.assertEqual(len(jobs), 28800)
         self.assertEqual(set(jobs), expected)
+        for task in range(800):
+            self.assertEqual({array_task(*job) for job in batch(task)}, {task})
+
+    def test_checkpoint(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "path-000.csv"
+            # The two experiments share the same task number. Repeating a
+            # write after an interruption must preserve both settings.
+            for name in ("main", "zeros", "zeros"):
+                rows = [dict(experiment=name, task=12, sigma=i) for i in range(100)]
+                save_group(path, (name, 12), rows)
+            groups = read_groups(path)
+            self.assertEqual(set(groups), {("main", 12), ("zeros", 12)})
+            self.assertEqual([len(rows) for rows in groups.values()], [100, 100])
+            self.assertEqual(list(path.parent.iterdir()), [path])
 
     def test_zero_rows(self):
         for i in range(len(SETTINGS["main"])):

@@ -17,6 +17,22 @@ SETTINGS = {
 }
 
 
+def array_task(rep, experiment, index):
+    # Split the paired settings evenly. For the other experiments keep each
+    # covariance design together, including all five groupings of each draw.
+    if experiment in ("paired", "wide"):
+        return 2*rep + index % 2
+    return 2*rep + int(SETTINGS[experiment][index][1] == "ar")
+
+
+def batch(task):
+    rep = task // 2
+    for name, settings in SETTINGS.items():
+        for i in range(len(settings)):
+            if array_task(rep, name, i) == task:
+                yield rep, name, i
+
+
 @dataclass
 class Sample:
     design: str

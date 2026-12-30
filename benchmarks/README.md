@@ -9,7 +9,7 @@ module load R/4.5.1 python/3.11.9 uv
 export UV_LINK_MODE=copy
 ./setup.sh
 .venv/bin/python -m unittest test_designs
-sbatch --array=0 --time=01:00:00 midway3.sbatch --smoke
+sbatch midway3.sbatch
 ```
 
 Setup creates or updates the Python 3.12 environment in `.venv/`, installs
@@ -17,39 +17,25 @@ the Julia dependencies and checks for multiridge 1.11 and adelie 1.0.10.
 It installs missing R packages in `.Rlibrary/`. The batch script loads
 the R and Python modules. It runs the fits on a single CPU.
 
-The smoke test fits one draw of each of the six experiments. It divides
-the dimensions by five except for the paired designs. Check the log in
-`logs/sigmaridge_<job>_0.out` and the six `task-*.csv` files under
-`results/check/`. Each file has ten rows including Bayes. The joint ML
-entry for the zero-row check should read `unbounded`.
-
-For a resource check, run one of the largest settings (3,200 rows, 32
-groups) and check the time and peak memory. This is the first draw of
-the full experiment. Subsequent jobs reuse it.
-
-```sh
-job=$(sbatch --parsable --array=0 midway3.sbatch zeros 29)
-sacct -j "$job" --format=JobID,State,Elapsed,MaxRSS,ExitCode
-```
-
-Once the check finishes, submit the full run.
-
-```sh
-sbatch midway3.sbatch
-```
-
 There are **400 replications of each of 72 settings**. The array has 800
 tasks without a concurrency cap. Task 2r runs the independent designs for
 replication r and task 2r+1 runs the AR designs. The paired settings are
 split evenly between them. Each task runs 36 settings and requests 16 GiB
 and 36 hours on `caslake` under `pi-ignat`.
 
-Each setting writes a results file and a path file in
-`results/paper/<experiment>/`. The file number is the replication times
-the number of settings in that experiment plus the zero-based setting
-index in [designs.py](designs.py). Rerun an interrupted task with e.g.
-`sbatch --array=17 midway3.sbatch`. It skips completed settings. Wait for
-the first job to finish before resubmitting the same task.
+Each array task writes two plain CSVs in `results/paper/`, for a total of
+1,600 CSVs and 800 Slurm logs. For example, task 17 writes
+`task-017.csv` (360 rows of results) and `path-017.csv` (3,600 rows on
+the σ paths). Use the columns `experiment` and `task` together to match
+a setting and replication across tables. Both files are updated after
+each setting. Rerun an interrupted task with e.g.
+`sbatch --array=17 midway3.sbatch`. It skips completed settings.
+Run only one copy of a given array task at a time.
+
+For a short check, `sbatch --array=0 --time=01:00:00 midway3.sbatch --smoke`
+fits one draw of each experiment in `results/check/`. It divides the
+dimensions by five except for the paired designs. The joint ML entry
+for the zero-row check should read `unbounded`.
 
 ## Experiments
 
@@ -180,14 +166,14 @@ coefficients are finite and recover the fitted predictions.
 
 ## Results
 
-After the full run, check completeness and summarize all 28,800 files.
+After the full run, check completeness and summarize all 28,800 draws.
 
 ```sh
 .venv/bin/python summarize.py > results/paper-summary.csv
 ```
 
 For a partial summary, pass the directories explicitly, e.g.
-`.venv/bin/python summarize.py results/check/*/`. The summary gives mean
+`.venv/bin/python summarize.py results/check`. The summary gives mean
 MSE, its Monte Carlo standard error, median, 90th percentile and average
 fit time. Positive MSE differences favor σ-Ridge (CV). We retain finite
 fits at the iteration limit and count them in `code_1`. We exclude draws
