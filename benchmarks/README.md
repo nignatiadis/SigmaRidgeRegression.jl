@@ -16,7 +16,7 @@ Setup creates a Python 3.12 environment, installs the Julia dependencies
 and checks for multiridge 1.11 and adelie 1.0.10. It installs missing R
 packages in `.Rlibrary/`. Jobs use the submission directory.
 
-## Running the pilot
+## Pilot (10 draws per setting)
 
 The three smoke tests use p = 160, K = 32 and n = 80, 160 and 320.
 Check `logs/sigmaridge_<job>_<task>.out` and the three CSVs under
@@ -30,7 +30,8 @@ three sample sizes with independent features and K = 32.
 sbatch --array=4,14,24 midway3.sbatch --output results/check
 ```
 
-To run all 300 tasks after checking time and memory with `sacct`, use
+The pilot uses 10 independent draws per setting. All five groupings of a
+given draw reuse the same data. To submit the 300 pilot tasks, run
 
 ```sh
 sbatch midway3.sbatch
@@ -38,9 +39,23 @@ sbatch midway3.sbatch
 
 The [batch script](midway3.sbatch) requests one CPU, 16,000 MB and 12 hours
 per task on `caslake` under `pi-ignat`. Slurm schedules all 300 tasks
-without an array throttle. Each task writes `results/pilot/task-NNN.csv`. To rerun a missing
-task, use e.g. `sbatch --array=17 midway3.sbatch`. Existing CSVs are
-protected. Use `--output` after the script name for a new run.
+without an array throttle. Each task writes `results/pilot/task-NNN.csv`.
+To rerun a missing task, use e.g. `sbatch --array=17 midway3.sbatch`.
+Existing CSVs are protected.
+
+## Additional replications
+
+With `--n`, the array index is the replication number. Each job runs both
+designs and all five groupings for that sample size, writing one CSV per
+setting. For example, to extend the pilot to 400 draws at n = 400, run
+
+```sh
+sbatch --array=10-399 midway3.sbatch --n 400 --output results/extension
+```
+
+This adds replications 10 through 399. The pilot already covers 0 through 9.
+For a fresh run use `--array=0-399` and a new output directory. For a single
+missing CSV, use its task number without `--n` and the same output directory.
 
 ## Design
 

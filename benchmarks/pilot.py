@@ -1,4 +1,4 @@
-"""Run one paired simulation from the benchmarks directory."""
+"""Run one setting, or a whole replication at a given sample size."""
 import argparse
 import csv
 import subprocess
@@ -16,7 +16,8 @@ from scipy.linalg import eigh
 
 # Use the divide-and-conquer eigensolver for the group kernels.
 set_backend("numpy").eigh = partial(eigh, driver="evd")
-SETTINGS = list(product((400, 800, 1600), ("iid", "ar"), (2, 4, 8, 16, 32)))
+SAMPLE_SIZES = (400, 800, 1600)
+SETTINGS = list(product(SAMPLE_SIZES, ("iid", "ar"), (2, 4, 8, 16, 32)))
 SEED = 20261229
 
 
@@ -121,11 +122,20 @@ def run(task, smoke, out):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("task", type=int)
-    parser.add_argument("--smoke", action="store_true", help="divide n and p by five")
+    parser.add_argument("task", type=int, help="setting index, or replication number with --n")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--smoke", action="store_true", help="divide n and p by five")
+    mode.add_argument("--n", type=int, choices=SAMPLE_SIZES,
+                      help="run both designs and all five groupings at this sample size")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    if not 0 <= args.task < 300:
-        parser.error("pilot task must be in 0..299")
+    if args.task < 0:
+        parser.error("task index must be nonnegative")
     directory = "smoke" if args.smoke else "pilot"
-    run(args.task, args.smoke, args.output or Path("results") / directory)
+    out = args.output or Path("results") / directory
+    if args.n is None:
+        run(args.task, args.smoke, out)
+    else:
+        for i, (n, design, k) in enumerate(SETTINGS):
+            if n == args.n:
+                run(args.task * len(SETTINGS) + i, False, out)
