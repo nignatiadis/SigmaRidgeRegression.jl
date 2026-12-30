@@ -20,7 +20,7 @@ packages in `.Rlibrary/`. Jobs use the submission directory.
 
 The three smoke tests use p = 160, K = 32 and n = 80, 160 and 320.
 Check `logs/sigmaridge_<job>_<task>.out` and the three CSVs under
-`results/smoke/`. Each CSV should have nine rows of results. Look for
+`results/smoke/`. Each CSV should have ten rows of results. Look for
 missing MSEs and check the convergence column.
 
 For a first run at the original dimensions, the following selects the
@@ -102,6 +102,9 @@ true coefficient covariance. Results go to `results/paired/`.
 - Single Ridge uses leave-one-out CV. Both σ-Ridge fits use the same pilot
   and 100-point σ grid. One selects by accelerated leave-one-out CV, the
   other by plug-in Gaussian marginal likelihood.
+- [EM-banded](https://github.com/safugl/embanded/tree/b4e0fb734136c0f3ecd77604320a15e33b276643)
+  uses the authors' NumPy implementation with the default prior and 200
+  iterations. We disable intercept removal.
 - Himalaya uses linear group kernels, 100 directions and 37 global penalties
   for random search, and the default hypergradient settings.
 - Multi Ridge (CV) uses `optLambdasWrap` at all sample sizes. The joint CV
@@ -142,8 +145,9 @@ between n = 400 and n = 800.
 
 Elapsed times cover fitting and coefficient extraction after a small warm-up.
 Each method is charged for its initialization, including shared work.
-The parameter column gives λ for single ridge and group lasso, and σ for
-σ-Ridge. For both multiridge wrappers, `convergence` gives the second-stage
+The parameter column gives λ for single ridge and group lasso, σ for
+σ-Ridge and the noise variance ν for EM-banded. For both multiridge
+wrappers, `convergence` gives the second-stage
 code from `optim`. A value of 1 indicates that the search reached its limit.
 The direct mgcv fit records `outer.info$conv`. Retain finite fits that pass
 the checks and report how often the optimizer reached its limit.

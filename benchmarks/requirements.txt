@@ -1,4 +1,5 @@
 cloudpickle==3.1.2
+embanded @ git+https://github.com/safugl/embanded.git@b4e0fb734136c0f3ecd77604320a15e33b276643
 himalaya==0.4.11
 joblib==1.6.0
 narwhals==2.26.0

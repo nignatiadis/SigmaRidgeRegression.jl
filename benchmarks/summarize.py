@@ -20,7 +20,8 @@ def read_draws(directories):
             fits = {row["method"]: row for row in rows}
             keys = {(int(r["n"]), int(r["p"]), r["design"], int(r["k"]), int(r["rep"]))
                     for r in rows}
-            if len(keys) != 1 or len(rows) != 9 or len(fits) != 9 or "sigma_cv" not in fits:
+            expected = 10 if "em_banded" in fits else 9
+            if len(keys) != 1 or len(rows) != expected or len(fits) != expected or "sigma_cv" not in fits:
                 raise ValueError(f"Incomplete or inconsistent task in {path}")
             n, p, design, k, rep = keys.pop()
             draws = settings[n, p, design, k]

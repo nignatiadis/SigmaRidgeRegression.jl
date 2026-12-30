@@ -10,6 +10,7 @@ from time import perf_counter
 
 import himalaya
 import numpy as np
+from embanded.embanded_numpy import EMBanded
 from himalaya.backend import set_backend
 from himalaya.kernel_ridge import MultipleKernelRidgeCV
 from scipy.linalg import eigh
@@ -38,6 +39,15 @@ def draw(n, p, design, rep):
 def oracle(X, y, sd, noise_var):
     Z = X * sd
     return sd * (Z.T @ np.linalg.solve(Z @ Z.T + noise_var * np.eye(len(y)), y))
+
+
+def em_banded(X, y, sizes):
+    start = perf_counter()
+    model = EMBanded()
+    model.set_remove_intercept(False)
+    model.fit(np.split(X, np.cumsum(sizes)[:-1], axis=1), y[:, None])
+    beta = model.W.ravel()
+    return beta, perf_counter() - start, model.summary["nu"][-1]
 
 
 def banded(X, y, sizes, folds, seed, solver):
@@ -127,7 +137,7 @@ def evaluate(task, rep, design, out, X, y, beta, sizes, covariance, noise_var, b
         ml_method = "mgcv" if p <= n else "multiridge_mgcv"
         workers = {
             "julia": ["julia", "--startup-file=no", "--threads=1", "--project=.", "sigma.jl"],
-            "r": ["Rscript", "--vanilla", "competitors.R"],
+            "r": ["Rscript", "--vanilla", "competitors.R", str(seed)],
         }
         for name, command in workers.items():
             subprocess.run(command + [scratch, str(n), *map(str, sizes)], check=True)
@@ -138,13 +148,15 @@ def evaluate(task, rep, design, out, X, y, beta, sizes, covariance, noise_var, b
                     if b is None and (method != ml_method or code != "failed"):
                         raise FileNotFoundError(coef)
                     record(method, b, seconds, parameter, code)
+    em_banded(X[:40, :32], y[:40], [16, 16])
+    record("em_banded", *em_banded(X, y, sizes))
     for solver in ("random_search", "hyper_gradient"):
         banded(X[:40, :32], y[:40], [16, 16], np.tile(np.arange(1, 6), 8), seed, solver)
         b, elapsed = banded(X, y, sizes, folds, seed, solver)
         record("himalaya_" + solver, b, elapsed)
 
     methods = {row[6] for row in rows}
-    if len(methods) != 9 or ml_method not in methods:
+    if len(methods) != 10 or ml_method not in methods:
         raise ValueError("Missing method")
     with target.open("x", newline="") as f:
         writer = csv.writer(f)

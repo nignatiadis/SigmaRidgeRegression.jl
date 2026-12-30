@@ -1,7 +1,8 @@
 args <- commandArgs(trailingOnly=TRUE)
-dir <- args[1]
-n <- as.integer(args[2])
-sizes <- as.integer(args[-(1:2)])
+seed <- as.integer(args[1])
+dir <- args[2]
+n <- as.integer(args[3])
+sizes <- as.integer(args[-(1:3)])
 p <- sum(sizes)
 .libPaths(c(".Rlibrary", .libPaths()))
 suppressPackageStartupMessages({library(multiridge); library(adelie)})
@@ -100,4 +101,5 @@ fit <- function(X, y, sizes, foldid, save=FALSE) {
 warm_p <- if (p <= n) 20L else 80L
 fit(X[1:40, seq_len(warm_p)], y[1:40], rep(warm_p %/% 2L, 2), rep(1:5, 8))
 invisible(gc())
+set.seed(seed)
 fit(X, y, sizes, foldid, save=TRUE)
