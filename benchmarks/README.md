@@ -50,14 +50,15 @@ designs and all five groupings for that sample size, writing one CSV per
 setting. For example, to extend the pilot to 400 draws at n = 400, run
 
 ```sh
-sbatch --array=10-399 midway3.sbatch --n 400 --output results/extension
+sbatch --array=10-399 midway3.sbatch --n 400
 ```
 
-This adds replications 10 through 399. The pilot already covers 0 through 9.
+This adds replications 10 through 399 in `results/extension/`. The pilot
+already covers 0 through 9.
 For a fresh run use `--array=0-399` and a new output directory. For a single
 missing CSV, use its task number without `--n` and the same output directory.
 
-## Design
+## Main simulation
 
 The task index is 30 times the zero-based replication number plus the
 setting index. Within each replication, n runs through 400, 800 and 1600.
@@ -73,6 +74,30 @@ data and folds across K. The Bayes oracle uses the original 32 groups.
 We compute conditional test MSE, including noise variance 25, from the
 coefficient error and population covariance. All fits use the unscaled
 design with zero intercept.
+
+## Paired measurements
+
+To compare CV and marginal likelihood on the same σ-Ridge path under
+misspecification, run
+
+```sh
+sbatch --array=0-249 midway3.sbatch --paired
+```
+
+Each replication uses n = 240 observations. The first group consists of
+60 independent pairs of standard Gaussian measurements with correlation
+0.95 within each pair. The second group consists of 60 independent
+standard Gaussian features. Noise variance is 1. The expected signal
+variances of the two groups are 4 and 0.25.
+
+We vary the share of the first group's signal due to within-pair
+differences over 2.5%, 25%, 50%, 75%, 90% and 100%. The remaining signal
+in that group is due to the sums. At 2.5% the coefficients are independent
+with equal variance within each group. We reuse the design, standardized
+coefficient draws, noise and folds across shares. The Bayes oracle uses the
+true coefficient covariance. Results go to `results/paired/`.
+
+## Methods
 
 - Single Ridge uses leave-one-out CV. Both σ-Ridge fits use the same pilot
   and 100-point σ grid. One selects by accelerated leave-one-out CV, the

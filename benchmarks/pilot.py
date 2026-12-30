@@ -1,4 +1,4 @@
-"""Run one setting, or a whole replication at a given sample size."""
+"""Run a single setting or a replication of either simulation."""
 import argparse
 import csv
 import subprocess
@@ -18,6 +18,7 @@ from scipy.linalg import eigh
 set_backend("numpy").eigh = partial(eigh, driver="evd")
 SAMPLE_SIZES = (400, 800, 1600)
 SETTINGS = list(product(SAMPLE_SIZES, ("iid", "ar"), (2, 4, 8, 16, 32)))
+SHARES = (.025, .25, .5, .75, .9, 1.)
 SEED = 20261229
 
 
@@ -34,9 +35,9 @@ def draw(n, p, design, rep):
     return X, y, beta, sd
 
 
-def oracle(X, y, sd):
+def oracle(X, y, sd, noise_var):
     Z = X * sd
-    return sd * (Z.T @ np.linalg.solve(Z @ Z.T + 25 * np.eye(len(y)), y))
+    return sd * (Z.T @ np.linalg.solve(Z @ Z.T + noise_var * np.eye(len(y)), y))
 
 
 def banded(X, y, sizes, folds, seed, solver):
@@ -66,7 +67,31 @@ def run(task, smoke, out):
         n, p = n // 5, p // 5
     X, y, beta, sd = draw(n, p, design, rep)
     covariance = .8**np.abs(np.subtract.outer(np.arange(p), np.arange(p))) if design == "ar" else None
-    evaluate(task, rep, design, out, X, y, beta, [p // k] * k, covariance, 25, oracle(X, y, sd))
+    evaluate(task, rep, design, out, X, y, beta, [p // k] * k, covariance, 25, oracle(X, y, sd, 25))
+
+
+def paired(rep, out):
+    n, m, rho = 240, 60, .95
+    rng = np.random.default_rng([12463071, rep])
+    # Simulate in the basis of differences, sums and independent features.
+    variances = np.repeat([1 - rho, 1 + rho, 1.], m)
+    Z = rng.normal(size=(n, 3*m)) * np.sqrt(variances)
+    w = rng.normal(size=3*m)
+    noise = rng.normal(size=n)
+
+    # Fit all methods in the original coordinates of the measurements.
+    U = np.eye(3*m)
+    U[:2*m, :2*m] = np.kron([[-1, 1], [1, 1]], np.eye(m)) / np.sqrt(2)
+    X = Z @ U
+    covariance = U.T @ (variances[:, None] * U)
+    for i, share in enumerate(SHARES):
+        signal = np.repeat([4*share, 4*(1-share), .25], m)
+        sd = np.sqrt(signal / (m * variances))
+        theta = w * sd
+        y = Z @ theta + noise
+        bayes = U.T @ oracle(Z, y, sd, 1)
+        evaluate(rep * len(SHARES) + i, rep, f"paired_{share}", out,
+                 X, y, U.T @ theta, [2*m, m], covariance, 1, bayes)
 
 
 def evaluate(task, rep, design, out, X, y, beta, sizes, covariance, noise_var, bayes):
@@ -130,20 +155,22 @@ def evaluate(task, rep, design, out, X, y, beta, sizes, covariance, noise_var, b
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("task", type=int, help="setting index, or replication number with --n")
+    parser.add_argument("task", type=int, help="task ID, or replication number with --n or --paired")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--smoke", action="store_true", help="divide n and p by five")
     mode.add_argument("--n", type=int, choices=SAMPLE_SIZES,
                       help="run both designs and all five groupings at this sample size")
+    mode.add_argument("--paired", action="store_true", help="run all six paired-measurement settings")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     if args.task < 0:
         parser.error("task index must be nonnegative")
-    directory = "smoke" if args.smoke else "pilot"
-    out = args.output or Path("results") / directory
-    if args.n is None:
-        run(args.task, args.smoke, out)
-    else:
+    if args.paired:
+        paired(args.task, args.output or Path("results/paired"))
+    elif args.n is not None:
         for i, (n, design, k) in enumerate(SETTINGS):
             if n == args.n:
-                run(args.task * len(SETTINGS) + i, False, out)
+                run(args.task * len(SETTINGS) + i, False, args.output or Path("results/extension"))
+    else:
+        directory = "smoke" if args.smoke else "pilot"
+        run(args.task, args.smoke, args.output or Path("results") / directory)
