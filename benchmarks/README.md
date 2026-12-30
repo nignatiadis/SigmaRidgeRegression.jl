@@ -5,7 +5,9 @@ on your path. Run setup on a login node even if you ran the earlier
 pilot. It now installs EM-banded.
 
 ```sh
-module load R/4.5.1 python/3.11.9 uv
+module load R/4.5.1
+module is-loaded python || module load python/3.11.9
+module load uv
 export UV_LINK_MODE=copy
 ./setup.sh
 .venv/bin/python -m unittest test_designs
@@ -14,8 +16,9 @@ sbatch midway3.sbatch
 
 Setup creates or updates the Python 3.12 environment in `.venv/`, installs
 the Julia dependencies and checks for multiridge 1.11 and adelie 1.0.10.
-It installs missing R packages in `.Rlibrary/`. The batch script loads
-the R and Python modules. It runs the fits on a single CPU.
+It installs missing R packages in `.Rlibrary/`. The Python module is
+needed only for uv during setup. The batch script loads R and runs
+`.venv/bin/python` on a single CPU.
 
 There are **400 replications of each of 72 settings**. The array has 800
 tasks without a concurrency cap. Task 2r runs the independent designs for

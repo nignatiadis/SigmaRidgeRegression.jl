@@ -11,7 +11,7 @@
 
 set -eo pipefail
 cd "${SLURM_SUBMIT_DIR:?Submit from the benchmarks directory}"
-module load R/4.5.1 python/3.11.9
+module load R/4.5.1
 export JULIA_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 export OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 BLIS_NUM_THREADS=1
 
