@@ -1,4 +1,4 @@
-"""Fit all methods on one replication of the requested settings."""
+"""Fit the settings for one Midway array task, or select individual settings."""
 import argparse
 import csv
 import subprocess
@@ -63,7 +63,8 @@ def run(rep, experiment, index, out, smoke=False):
     task = rep * len(SETTINGS[experiment]) + index
     out.mkdir(parents=True, exist_ok=True)
     target = out / f"task-{task:03}.csv"
-    if target.exists():
+    path_file = out / f"path-{task:03}.csv"
+    if target.exists() and path_file.exists():
         print("Already fitted", target, flush=True)
         return
     sample = simulate(experiment, index, rep, smoke)
@@ -117,8 +118,7 @@ def run(rep, experiment, index, out, smoke=False):
     methods = {row[6] for row in rows}
     if len(methods) != 10 or ml_method not in methods:
         raise ValueError("Missing method")
-    np.savetxt(out / f"path-{task:03}.csv", scores, delimiter=",",
-               header="sigma,cv,ml,gcv,mse", comments="")
+    np.savetxt(path_file, scores, delimiter=",", header="sigma,cv,ml,gcv,mse", comments="", fmt="%.17g")
     temporary = target.with_suffix(".tmp")
     with temporary.open("w", newline="") as f:
         writer = csv.writer(f)
@@ -128,18 +128,41 @@ def run(rep, experiment, index, out, smoke=False):
     temporary.replace(target)
 
 
+def batch(task):
+    # Two tasks per replication. Split the paired designs evenly between them.
+    rep, side = divmod(task, 2)
+    design = ("iid", "ar")[side]
+    for experiment, settings in SETTINGS.items():
+        for i, setting in enumerate(settings):
+            if experiment in ("paired", "wide"):
+                include = i % 2 == side
+            else:
+                include = setting[1] == design
+            if include:
+                yield rep, experiment, i
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("rep", type=int)
-    parser.add_argument("experiment", choices=SETTINGS)
+    parser.add_argument("task", type=int, help="array index, or replication number with an experiment")
+    parser.add_argument("experiment", nargs="?", choices=SETTINGS)
     parser.add_argument("indices", type=int, nargs="*", help="zero-based settings, default all")
     parser.add_argument("--smoke", action="store_true", help="divide n and p by five except for paired data")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    indices = range(len(SETTINGS[args.experiment]))
-    if args.rep < 0 or any(i not in indices for i in args.indices):
-        parser.error("invalid replication or setting index")
+    if args.task < 0:
+        parser.error("task must be nonnegative")
+    if args.experiment:
+        indices = range(len(SETTINGS[args.experiment]))
+        if any(i not in indices for i in args.indices):
+            parser.error("invalid setting index")
+        jobs = [(args.task, args.experiment, i) for i in args.indices or indices]
+    elif args.smoke:
+        checks = {"main": 12, "zeros": 12, "paired": 4, "wide": 1, "random": 0, "small": 1}
+        jobs = [(args.task, name, i) for name, i in checks.items()]
+    else:
+        jobs = batch(args.task)
     root = args.output or Path("results", "check" if args.smoke else "paper")
     print(f"NumPy {np.__version__}, Himalaya {himalaya.__version__}", flush=True)
-    for index in args.indices or indices:
-        run(args.rep, args.experiment, index, root / args.experiment, args.smoke)
+    for rep, experiment, index in jobs:
+        run(rep, experiment, index, root / experiment, args.smoke)

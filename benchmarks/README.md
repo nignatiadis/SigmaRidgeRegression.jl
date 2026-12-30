@@ -1,101 +1,114 @@
 # Group ridge simulations on Midway3
 
-Run the following from `benchmarks/`. The Julia environment uses the
-package in the parent directory. All data are simulated.
-
-Make Julia 1.10, R, a C++17 compiler and uv available in the submission
-shell. Use the same modules for setup and the batch jobs. Run setup once
-on a node with internet access and again if the dependencies change.
+Run from `benchmarks/` on the `benchmarks/midway3` branch with Julia 1.10
+on your path. Run setup on a login node even if you ran the earlier
+pilot. It now installs EM-banded.
 
 ```sh
+module load R/4.5.1 python/3.11.9 uv
+export UV_LINK_MODE=copy
 ./setup.sh
-sbatch --array=4,14,29 midway3.sbatch --smoke
+.venv/bin/python -m unittest test_designs
+sbatch --array=0 --time=01:00:00 midway3.sbatch --smoke
 ```
 
-Setup creates a Python 3.12 environment, installs the Julia dependencies
-and checks for multiridge 1.11 and adelie 1.0.10. It installs missing R
-packages in `.Rlibrary/`. Jobs use the submission directory.
+Setup creates or updates the Python 3.12 environment in `.venv/`, installs
+the Julia dependencies and checks for multiridge 1.11 and adelie 1.0.10.
+It installs missing R packages in `.Rlibrary/`. The batch script loads
+the R and Python modules. It runs the fits on a single CPU.
 
-## Pilot (10 draws per setting)
+The smoke test fits one draw of each of the six experiments. It divides
+the dimensions by five except for the paired designs. Check the log in
+`logs/sigmaridge_<job>_0.out` and the six `task-*.csv` files under
+`results/check/`. Each file has ten rows including Bayes. The joint ML
+entry for the zero-row check should read `unbounded`.
 
-The three smoke tests use p = 160, K = 32 and n = 80, 160 and 320.
-Check `logs/sigmaridge_<job>_<task>.out` and the three CSVs under
-`results/smoke/`. Each CSV should have ten rows of results. Look for
-missing MSEs and check the convergence column.
-
-For a first run at the original dimensions, the following selects the
-three sample sizes with independent features and K = 32.
+For a resource check, run one of the largest settings (3,200 rows, 32
+groups) and check the time and peak memory. This is the first draw of
+the full experiment. Subsequent jobs reuse it.
 
 ```sh
-sbatch --array=4,14,24 midway3.sbatch --output results/check
+job=$(sbatch --parsable --array=0 midway3.sbatch zeros 29)
+sacct -j "$job" --format=JobID,State,Elapsed,MaxRSS,ExitCode
 ```
 
-The pilot uses 10 independent draws per setting. All five groupings of a
-given draw reuse the same data. To submit the 300 pilot tasks, run
+Once the check finishes, submit the full run.
 
 ```sh
 sbatch midway3.sbatch
 ```
 
-The [batch script](midway3.sbatch) requests one CPU, 16,000 MB and 12 hours
-per task on `caslake` under `pi-ignat`. Slurm schedules all 300 tasks
-without an array throttle. Each task writes `results/pilot/task-NNN.csv`.
-To rerun a missing task, use e.g. `sbatch --array=17 midway3.sbatch`.
-Existing CSVs are protected.
+There are **400 replications of each of 72 settings**. The array has 800
+tasks without a concurrency cap. Task 2r runs the independent designs for
+replication r and task 2r+1 runs the AR designs. The paired settings are
+split evenly between them. Each task runs 36 settings and requests 16 GiB
+and 36 hours on `caslake` under `pi-ignat`.
 
-## Additional replications
+Each setting writes a results file and a path file in
+`results/paper/<experiment>/`. The file number is the replication times
+the number of settings in that experiment plus the zero-based setting
+index in [designs.py](designs.py). Rerun an interrupted task with e.g.
+`sbatch --array=17 midway3.sbatch`. It skips completed settings. Wait for
+the first job to finish before resubmitting the same task.
 
-With `--n`, the array index is the replication number. Each job runs both
-designs and all five groupings for that sample size, writing one CSV per
-setting. For example, to extend the pilot to 400 draws at n = 400, run
+## Experiments
 
-```sh
-sbatch --array=10-399 midway3.sbatch --n 400
-```
+| Directory | Settings | Training sample |
+|---|---:|---|
+| `main` | 30 | n = 400, 800 or 1,600, p = 800, two designs, five groupings |
+| `zeros` | 30 | Same sample with n additional copies of (0, 0) |
+| `paired` | 6 | n = 240, p = 180, six signal allocations |
+| `wide` | 2 | n = 240, p = 480, two covariance structures |
+| `random` | 2 | 1,600 rows, each zero with probability 1/2, K = 32 |
+| `small` | 2 | 800 original and 800 additional rows at one fifth scale, K = 32 |
 
-This adds replications 10 through 399 in `results/extension/`. The pilot
-already covers 0 through 9.
-For a fresh run use `--array=0-399` and a new output directory. For a single
-missing CSV, use its task number without `--n` and the same output directory.
+### Main simulation
 
-## Main simulation
-
-The task index is 30 times the zero-based replication number plus the
-setting index. Within each replication, n runs through 400, 800 and 1600.
-For each n we use independent features, then AR(1) with correlation 0.8.
-K varies fastest, over 2, 4, 8, 16 and 32. Thus task 2 has independent
-features, n = 400 and K = 8, and task 7 has the corresponding AR(1) design.
-
-We draw 800 features in 32 consecutive groups of 25. Group strengths
-increase linearly from 0 to 10. Within each group the coefficients are
-independent centered Gaussians with standard deviation equal to the
-group strength divided by 5. We merge adjacent groups and use the same
+The features are independent standard Gaussians or follow a stationary
+Gaussian AR(1) process with correlation 0.8. We draw 800 features in 32
+consecutive groups of 25. Group strengths increase linearly from 0 to 10.
+Within each group the coefficients are independent centered Gaussians
+with standard deviation equal to the group strength divided by 5. We
+merge adjacent groups to obtain K = 2, 4, 8, 16 and 32. We reuse the
 data and folds across K. The Bayes oracle uses the original 32 groups.
-We compute conditional test MSE, including noise variance 25, from the
-coefficient error and population covariance. All fits use the unscaled
-design with zero intercept.
 
-## Paired measurements
+All fits use the raw design with zero intercept. We compute conditional
+test MSE, including noise variance 25, from the coefficient error and
+population covariance.
 
-To compare CV and marginal likelihood on the same σ-Ridge path under
-misspecification, run
+### Additional observations
 
-```sh
-sbatch --array=0-249 midway3.sbatch --paired
-```
+In `zeros` we put each zero row in the same validation fold as its
+corresponding original row. In `random` the number of regular rows is
+binomial with parameters 1,600 and 1/2. We keep the coefficients from
+the n = 800 draw, truncating or extending that sample as needed. In
+`small` we draw 800 additional observations and divide both the features
+and the response by five. The oracle knows the row scales.
 
-Each replication uses n = 240 observations. The first group consists of
-60 independent pairs of standard Gaussian measurements with correlation
-0.95 within each pair. The second group consists of 60 independent
-standard Gaussian features. Noise variance is 1. The expected signal
-variances of the two groups are 4 and 0.25.
+The test distribution puts equal weight on the two types of observations.
+Every fitted predictor vanishes at the origin, so the MSE for `zeros` and
+`random` is half the MSE on regular observations. The corresponding factor
+for `small` is (1 + 1/25)/2 = 0.52. For a matched comparison with `zeros`,
+divide the MSE from `main` by two. The stored `zeros` MSE already includes
+this factor. In the CSVs, `n` counts all training rows and `zeros` counts
+the zero rows.
+
+### Paired measurements
+
+The first group consists of 60 independent pairs of standard Gaussian
+measurements with correlation 0.95 within each pair. The second group
+consists of 60 independent standard Gaussian features. Noise variance
+is 1. The expected signal variances of the two groups are 4 and 0.25.
 
 We vary the share of the first group's signal due to within-pair
 differences over 2.5%, 25%, 50%, 75%, 90% and 100%. The remaining signal
 in that group is due to the sums. At 2.5% the coefficients are independent
 with equal variance within each group. We reuse the design, standardized
-coefficient draws, noise and folds across shares. The Bayes oracle uses the
-true coefficient covariance. Results go to `results/paired/`.
+coefficient draws, noise and folds across shares. The Bayes oracle uses
+the true coefficient covariance.
+
+In `wide` the share is 90%. The second group has 360 features, either
+independent or in independent blocks of ten with correlation 0.95.
 
 ## Methods
 
@@ -138,37 +151,52 @@ The wrapper inverts the weighted sum of group kernels inside the parentheses,
 before adding the identity. This sum is singular for p < n and can be
 ill-conditioned at p = n. Fitting the coefficients directly avoids this
 inversion. The implementation stays fixed as K varies within a panel.
-When comparing MSE or runtime across sample sizes, the optimizer changes
-between n = 400 and n = 800.
+In the main simulation the optimizer changes between n = 400 and n = 800.
+
+For joint ML with appended zeros, the likelihood is unbounded when the
+regular design has full row rank. Holding the group variances fixed,
+each zero row contributes a factor proportional to 1/σ. The density on
+the regular rows has a positive finite limit as σ tends to zero. We
+record `unbounded` and omit this fit when the regular sample
+size is at most p. The other methods still run.
 
 ### Timing and convergence
 
-Elapsed times cover fitting and coefficient extraction after a small warm-up.
+Times cover fitting and coefficient extraction after a small warm-up.
 Each method is charged for its initialization, including shared work.
 The parameter column gives λ for single ridge and group lasso, σ for
-σ-Ridge and the noise variance ν for EM-banded. For both multiridge
-wrappers, `convergence` gives the second-stage
-code from `optim`. A value of 1 indicates that the search reached its limit.
-The direct mgcv fit records `outer.info$conv`. Retain finite fits that pass
-the checks and report how often the optimizer reached its limit.
+σ-Ridge and the noise variance ν for EM-banded. For the multiridge
+wrappers, `convergence` gives the second-stage code from `optim`. A value
+of 1 indicates that the search reached its limit. The direct mgcv fit
+records `outer.info$conv`.
 
-For both ML implementations we check the likelihood and coefficients at
-the fitted penalties and noise variance using a Cholesky factorization of
-the marginal covariance of y. These checks are outside the timed fit.
-An error produces a row marked `failed` with missing MSE and details in the
-log. Report failures and compare methods on common draws.
+We check the joint ML likelihood and coefficients at the fitted
+penalties and noise variance using a Cholesky factorization of the
+marginal covariance of y. These checks are outside the timed fit.
+A numerical error in joint ML produces a row marked `failed` with
+details in the log. Himalaya can warn about division by zero when
+checking relative updates at zero dual coefficients. We check that the
+coefficients are finite and recover the fitted predictions.
 
-## Summaries
+## Results
+
+After the full run, check completeness and summarize all 28,800 files.
 
 ```sh
-.venv/bin/python summarize.py results/pilot results/extension > results/main.csv
-.venv/bin/python summarize.py results/paired > results/paired.csv
+.venv/bin/python summarize.py > results/paper-summary.csv
 ```
 
-Pass only directories from the runs you want to combine. Duplicate
-replications within a setting are rejected. `draws` counts completed CSVs,
-`failed` counts missing MSEs for each method and `code_1` counts optimizer
-limit reports. Means use the `used` draws with all methods present.
-Positive differences favor σ-Ridge (CV). The paired Monte Carlo standard
-error is the sample standard deviation of the within-draw MSE differences
-divided by the square root of `used`.
+For a partial summary, pass the directories explicitly, e.g.
+`.venv/bin/python summarize.py results/check/*/`. The summary gives mean
+MSE, its Monte Carlo standard error, median, 90th percentile and average
+fit time. Positive MSE differences favor σ-Ridge (CV). We retain finite
+fits at the iteration limit and count them in `code_1`. We exclude draws
+with numerical failures from all means. An unbounded likelihood excludes
+only the joint ML entry. In `random`, its mean thus conditions on having
+more regular observations than features. The difference from σ-Ridge
+uses the same draws as the corresponding method.
+
+Each `path-*.csv` gives σ, leave-one-out CV, twice the negative log
+marginal likelihood up to an additive constant, GCV and conditional
+test MSE for all 100 candidates. GCV is a diagnostic on the same path.
+The GCV calculation and test risk evaluation are excluded from fit times.
